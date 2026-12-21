@@ -1,0 +1,26 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=24.14.0" },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "npm run build && npm start",
+    "test": "node --test test/*.test.js",
+    "test:live": "node scripts/probe.js"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource/anton": "5.3.1",
+    "esbuild": "0.28.2",
+    "lucide-react": "1.91.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

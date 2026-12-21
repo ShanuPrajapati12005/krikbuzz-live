@@ -1,0 +1,74 @@
+import { WebSocketServer, WebSocket } from 'ws';
+import { check } from './store.js';
+import { market } from './game.js';
+
+export function cursor(value) {
+  check(value === undefined || value === null || (typeof value==='string' && /^\d+$/.test(value) && Number.isSafeInteger(+value)),400,'Invalid sequence number.');
+  return Number(value || 0);
+}
+export function publicMatch(s) { return {...s, nextOver:market(s)}; }
+
+export function createHub(server,store) {
+  const hub = new WebSocketServer({noServer:true, maxPayload:2048, perMessageDeflate:false});
+  const ready = ws=>ws.readyState===WebSocket.OPEN;
+  server.on('upgrade',(request,socket,head)=>{
+    let since;
+    try {
+      const url = new URL(request.url,'http://localhost');
+      check(url.pathname==='/ws' && url.searchParams.get('matchId')==='demo',404,'Unknown match');
+      since = cursor(url.searchParams.get('since'));
+      check(since<=store.state().seq,400,'Invalid cursor');
+    } catch {
+      socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    hub.handleUpgrade(request,socket,head,ws=>{
+      ws.alive = true;
+      ws.on('error',()=>ws.terminate());
+      ws.on('pong',()=>{ws.alive=true;});
+      ws.cursor = since;
+      ws.replaying = true;
+      const pump = ()=>{
+        if (!ready(ws)) return;
+        if (ws.bufferedAmount > 512*1024) { setTimeout(pump,30).unref(); return; }
+        const pending = store.balls(ws.cursor,100);
+        if (!pending.length) {
+          // This transition has no await. A live tick cannot slip between reading the log and switching modes.
+          ws.replaying=false;
+          return;
+        }
+        for (const b of pending) {
+          ws.send(JSON.stringify(b));
+          ws.cursor = b.seq;
+        }
+        setImmediate(pump);
+      };
+      pump();
+    });
+  });
+  function broadcast(message) {
+    const data = JSON.stringify(message);
+    for (const ws of hub.clients) {
+      if (!ready(ws) || ws.replaying) continue;
+      if (ws.bufferedAmount > 1024*1024) {ws.terminate(); continue;}
+      if (message.type==='ball') {
+        if (ws.cursor>=message.seq) continue;
+        if (ws.cursor+1!==message.seq) { ws.close(1013,'Reconnect for replay'); continue; }
+        ws.cursor=message.seq;
+      }
+      ws.send(data);
+    }
+  }
+  const ping = setInterval(()=>{
+    for (const ws of hub.clients) {
+      if (!ws.alive) {ws.terminate();continue;}
+      ws.alive=false; ws.ping();
+    }
+  },20000);
+  ping.unref();
+  return {broadcast, count:()=>hub.clients.size, close(){
+    clearInterval(ping);
+    for (const ws of hub.clients) ws.terminate();
+    hub.close();
+  }};
+}
