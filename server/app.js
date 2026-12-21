@@ -43,7 +43,14 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   }
   const app=express();
   const server=createServer(app);
-  const hub=createHub(server,store);
+  const hub=createHub(server,store,screenState);
+  function screenState() {
+    const match=publicMatch(store.state());
+    return {
+      match, chat:store.messages(), leaderboard:store.leaders(), recap:store.recap(),
+      ai:ai.status(), watching:hub.count(),
+    };
+  }
   let stopped=false;
   async function enrich({state:s,ball:b}) {
     const text=await ai.comment(b);
@@ -64,7 +71,10 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   function tick(outcome) {
     const event=store.deliver(outcome);
     const {state:s,ball:b}=event;
-    hub.broadcast({...b,match:publicMatch(s)});
+    const update = { ...b, match:publicMatch(s) };
+    if (b.overEnd) update.leaderboard = store.leaders();
+    if (b.inningsEnd) update.recap = store.recap();
+    hub.broadcast(update);
     if (ai.enabled) void enrich(event).catch(()=>console.warn('Optional commentary update failed.'));
     return b;
   }
@@ -103,8 +113,11 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   app.use('/api/matches/:id',router);
   router.use((req,res,next)=>{check(req.params.id==='demo',404,'Match not found.');next();});
   router.get('/',(req,res)=>{
-    const s=publicMatch(store.state());
-    res.json({match:s,balls:store.balls(Math.max(0,s.seq-80)),chat:store.messages(),leaderboard:store.leaders(),recap:store.recap(),ai:ai.status(),watching:hub.count()});
+    const state=screenState();
+    const {round,innings}=state.match;
+    const balls=innings===2 ? store.inningsBalls(round,1) : [];
+    balls.push(...store.inningsBalls(round,innings));
+    res.json({...state, balls});
   });
   router.get('/balls',(req,res)=>{
     let since=cursor(req.query.since);

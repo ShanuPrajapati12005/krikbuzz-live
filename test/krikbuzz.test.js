@@ -13,6 +13,7 @@ import { makeAI } from '../server/intelligence.js';
 import { openStore } from '../server/store.js';
 import { newMatch, play, market, pointsFor } from '../server/game.js';
 import { probe } from '../scripts/probe.js';
+import { createReplay, reduceLive } from '../client/replay.js';
 
 async function setup(t,options={}) {
   const app=await createApp({interval:0,seed:false,...options});
@@ -167,4 +168,41 @@ test('provider enum is verified, no model-generated figures can change the answe
   const answer=await ai.ask('Score?',play(newMatch(),6).state,[]);
   assert.equal(answer.source,'gemini');
   assert.match(answer.answer,/6\/0/);
+});
+
+test('browser only becomes live after all replayed balls and the matching scoreboard',async t=>{
+  const {url,api,tick,open}=await setup(t);
+  for(let i=0;i<10;i++)tick(1);
+  const before=await api('matches/demo');
+  const replay=createReplay(before);
+  for(let i=0;i<208;i++)tick(1);
+  const ws=open(url.replace('http','ws')+'/ws?matchId=demo&since=10&view=scorecard');
+  t.after(()=>ws.terminate());
+  let screen;
+  await new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>reject(Error('sync did not finish')),4000);
+    ws.on('message',raw=>{
+      try {
+        const frame=JSON.parse(raw);
+        if(frame.type==='sync') {
+          assert.equal(replay.cursor,218);
+          const result=replay.finish(frame);
+          assert.equal(result.recovered.count,208);
+          assert.equal(result.recovered.runs,208);
+          assert.equal(result.data.match.round,2);
+          assert.equal(result.data.balls.length,98);
+          screen=result.data;
+          tick(4);
+        } else if(!screen) {
+          assert.equal(replay.receive(frame),'next');
+        } else {
+          const live=reduceLive(screen,frame);
+          assert.equal(live.match.seq,219);
+          assert.equal(live.balls.at(-1).outcome,4);
+          clearTimeout(timeout);
+          resolve();
+        }
+      } catch(error){clearTimeout(timeout);reject(error);}
+    });
+  });
 });

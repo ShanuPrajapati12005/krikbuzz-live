@@ -162,7 +162,10 @@ function App(){
       </aside>
       <div className="bottom"><button onClick={()=>goto('live')}><Radio/>Match</button><button onClick={()=>goto('predict')}><Target/>Predict</button><button onClick={()=>goto('talk','ask')}><Sparkles/>Ask</button><button onClick={()=>goto('talk','chat')}><MessagesSquare/>Chat</button></div>
     </main>}
-    {(notice||caught>0)&&<div className="toast" role="status">{notice||'Back in sync · '+caught+' missed deliveries recovered'}</div>}
+    {(notice||caught)&&<div className="toast" role="status">{notice||<>
+      <b>Back in sync · {caught.count} {caught.count===1?'delivery':'deliveries'} recovered</b>
+      <div>{caught.teams.join(' & ')} · {caught.runs} runs · {caught.wickets} wickets · {caught.boundaries} boundaries</div>
+    </>}</div>}
     {modal&&<Modal close={close}>
       {modal==='signin'&&<Auth onUser={setUser} close={close}/>}
       {modal==='account'&&user&&<><h2><UserRound/>{user.name}</h2><p>{user.email} · {user.role}</p>{user.role==='admin'&&<button className="more" onClick={()=>api(base+'/simulate',{}).then(()=>tell('Delivery added')).catch(e=>tell(e.message))}>Simulate one ball</button>}<button className="primary" onClick={signOut}><LogOut size={17}/>Sign out</button></>}

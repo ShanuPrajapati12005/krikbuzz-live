@@ -8,15 +8,16 @@ export function cursor(value) {
 }
 export function publicMatch(s) { return {...s, nextOver:market(s)}; }
 
-export function createHub(server,store) {
+export function createHub(server,store,screenState) {
   const hub = new WebSocketServer({noServer:true, maxPayload:2048, perMessageDeflate:false});
   const ready = ws=>ws.readyState===WebSocket.OPEN;
   server.on('upgrade',(request,socket,head)=>{
-    let since;
+    let since, wantsSync;
     try {
       const url = new URL(request.url,'http://localhost');
       check(url.pathname==='/ws' && url.searchParams.get('matchId')==='demo',404,'Unknown match');
       since = cursor(url.searchParams.get('since'));
+      wantsSync = url.searchParams.get('view') === 'scorecard';
       check(since<=store.state().seq,400,'Invalid cursor');
     } catch {
       socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
@@ -34,6 +35,9 @@ export function createHub(server,store) {
         const pending = store.balls(ws.cursor,100);
         if (!pending.length) {
           // This transition has no await. A live tick cannot slip between reading the log and switching modes.
+          // The optional browser-only marker contains the authoritative state at this exact cursor.
+          // Standard /ws consumers keep receiving just the original messages.
+          if (wantsSync) ws.send(JSON.stringify({type:'sync', ...screenState()}));
           ws.replaying=false;
           return;
         }
