@@ -1,0 +1,15 @@
+*
+!package.json
+!package-lock.json
+!server/
+!server/**
+!client/
+!client/**
+!public/
+!public/**
+!scripts/
+!scripts/build.js
+!scripts/stadium.js
+!scripts/probe.js
+!test/
+!test/**

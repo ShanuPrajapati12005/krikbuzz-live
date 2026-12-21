@@ -37,7 +37,7 @@ flowchart TD
 
 ## What happens when a fan reconnects?
 
-Suppose the last contiguous sequence was 140. The browser connects with since=140. The server marks the socket as replaying, reads the next 100 rows at a time in ascending order and moves that socket’s cursor after each send. Normal broadcasts skip replaying sockets. If 144 arrives during recovery, a later query picks it up. An empty query and the change to live mode execute in one synchronous turn. A new local tick cannot run between them. A gap triggers reconnect, and the browser ignores duplicates. The browser refreshes the scorecard and recent chat after reconnection. Long histories should be paginated for new clients. The UI starts from a snapshot.
+Suppose the last contiguous sequence was 140. The browser connects with since=140. The server marks the socket as replaying, reads the next 100 rows at a time in ascending order and moves that socket’s cursor after each send. Normal broadcasts skip replaying sockets. If 144 arrives during recovery, a later query picks it up. An empty query and the change to live mode execute in one synchronous turn. A new local tick cannot run between them. A gap triggers reconnect, and the browser ignores duplicates. The React client requests an extra sync frame with `view=scorecard`. It buffers the missed deliveries, verifies the final cursor against the supplied state, then displays the score, chat, standings and recovered totals together. A second interruption replays from the previous displayed cursor. A clean first visit starts from a recent HTTP snapshot. The browser retains the current round for display, while the database retains every delivery.
 
 ## What makes a prediction fair?
 
@@ -47,7 +47,7 @@ The score, delivery and over settlement commit in one transaction before broadca
 
 The server uses recorded facts to compute player totals, run rate, target and remaining balls. Gemini can choose a supported question intent. It cannot supply arbitrary figures. Unknown questions receive a refusal. Model classification can still select a wrong intent, so test unsupported, ambiguous and multilingual questions. Commentary starts as a fact-based line. A later valid model selection can change the lead phrase without blocking delivery. The summary uses stored events. A local abuse check runs before an optional model decision. If the configured provider is unavailable, chat submission fails closed. With no key the app uses local checks and scorecard templates.
 
-At 2.7 seconds per delivery a continuously running commentary call per ball would generate about 32,000 requests per day, before questions and chat. Confirm the project budget and rate limits. Consider a provider-generated library of validated event phrases, a commentary budget and reserved moderation capacity before going public.
+To reduce load, a validated lead is reused for the same delivery outcome for one hour. Identical pending requests share a promise. The cache never contains a player's name, scores or completed commentary. Each ball still gets its own server-generated fact line. A warm process seeing all nine outcomes needs roughly nine successful lead selections per hour. Questions, moderation and summary requests are separate. Confirm real provider quota and failure behaviour before a public release.
 
 ## What breaks at 100,000 fans?
 

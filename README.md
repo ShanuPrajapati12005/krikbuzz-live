@@ -13,7 +13,7 @@ npm test
 npm start
 ```
 
-Open [the match centre](http://127.0.0.1:3000). If dependencies are already installed, `npm run dev` builds and starts the app. Changes to client code need a rebuild. Node may show an experimental SQLite warning.
+Open [the match centre](http://127.0.0.1:3000). If dependencies are already installed, `npm run dev` builds and starts the app. Changes to client code need a rebuild. A browser reconnect uses the optional `view=scorecard` WebSocket parameter to request a final sync frame with the matching scorecard. Standard WebSocket clients keep the original protocol. Node may show an experimental SQLite warning.
 
 ## Configuration and test logins
 
@@ -56,11 +56,20 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 | Area | Current evidence |
 | --- | --- |
 | Auth, roles, scoring, chat, predictions, leaderboard, replay | Local server routes implemented. Integration tests exercise the actual HTTP and WS handlers using local IPC. |
-| Realtime | 50 simultaneous sockets, 250 timed deliveries in one local run. p95 19 ms, max 22 ms. Reconnect recovered at least 3 deliveries and continued live. Public internet latency remains unmeasured. |
+| Realtime | Fresh-install run with 50 simultaneous sockets and 250 timed deliveries reached p95 26 ms and max 28 ms on Windows IPC. An independent test recovered 208 deliveries across a round change. Public internet latency remains unmeasured. |
 | AI | Provider integration with schema-constrained choices, scorecard fallback and mock tests. Live Gemini calls and quota need verification. |
-| UI | React match centre, scorecard, over chart, catch-up, sign-in, fan chat, leaderboard, Q&A and prediction controls. Browser QA pending. |
+| UI | The match centre includes a live player strip, comparison graph, match recap and pick history. React rendering tests cover both innings. Browser QA pending. |
 | Extras | Innings highlights, voice input where supported, cached last score and browser notifications while connected. Closed-tab push and Redis scale-out remain open. |
-| Deployment | No public preview or incognito result recorded yet. |
+| Deployment | Container build recipe included. Public preview, container run and incognito checks pending. |
+
+## Run in a container
+
+Use one replica with durable storage. The container runs as the non-root Node user. Set admin and provider values through your host’s secrets settings. The following local example uses a named volume and no external AI calls.
+
+```sh
+docker build -t krikbuzz-live .
+docker run --rm -p 127.0.0.1:3100:3000 -v krikbuzz-data:/data krikbuzz-live
+```
 
 ## Verify
 
@@ -70,7 +79,7 @@ Run `npm test` for scoring, auth and replay tests. Use a second terminal while t
 npm run test:live -- http://127.0.0.1:3000
 ```
 
-The probe opens 50 standard WebSockets, checks a common five-ball window, reconnects one client after three missed deliveries and verifies the next live event. Test only your own running service. For the live test replace the local URL with the HTTPS origin. Compare synchronized clocks because timestamps come from the server. An IPC test does not establish live-link performance.
+The development suite includes React rendering, innings-scoped answers, a delayed model, one replay across rounds and explicit checks against duplicate frames. The probe opens 50 standard WebSockets, checks a common five-ball window, reconnects one client after three missed deliveries and verifies the next live event. Test only your own running service. For the live test replace the local URL with the HTTPS origin. Compare synchronized clocks because timestamps come from the server. An IPC test does not establish live-link performance.
 
 ## AI usage log
 
