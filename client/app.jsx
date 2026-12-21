@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,LogOut,MessagesSquare,Mic,Radio,ShieldCheck,Sparkles,Target,Trophy,UserRound,X} from 'lucide-react';
 import {Hero,Feed,Catchup} from './Match.jsx';
+import {History,OnField} from './MatchPulse.jsx';
 import {api,base,useLive} from './live.js';
 import '@fontsource/anton/latin-400.css';
 import './styles.css';
@@ -39,6 +40,7 @@ function Predict({s,user,open,live,board}){
     </>:<p className="empty">Final over. Predictions reopen in the next match.</p>}
     <div className="row rules"><button className="textbtn" onClick={()=>open('rules')}><CircleHelp size={14}/>How to play</button>
       <span>{last?'Over '+last.over+' · +'+last.points+' pts':'Exact +10 · Adjacent +3'}</span></div>
+    {user&&<History picks={history}/>}
     {error&&<p className="error" role="alert">{error}</p>}
   </section>;
 }
@@ -75,8 +77,8 @@ function Talk({data,user,open,mode,setMode,live}){
       {ask?<>{!answers.length&&<div className="assistant">
         <div className="spark"><Sparkles size={22}/></div><h3>What do you want to know?</h3>
         <p>Answers from this match’s scorecard.</p>
-        {['Who’s the top scorer?','What happened last over?','How many sixes so far?'].map(q=><button className="suggestion" key={q} onClick={()=>send(q)} disabled={!live||busy}>{q}<ArrowRight size={15}/></button>)}</div>}
-        {answers.map((a,i)=><div key={i} className="exchange"><div>{a.q}</div><p>{a.answer}</p><small>{a.source==='gemini'?'AI + scorecard':'Scorecard'} · Through ball #{a.seq}</small></div>)}
+        {['Who’s the top scorer?','What’s the current partnership?',data.match.first?'What is India’s score?':'What happened last over?'].map(q=><button className="suggestion" key={q} onClick={()=>send(q)} disabled={!live||busy}>{q}<ArrowRight size={15}/></button>)}</div>}
+        {answers.map((a,i)=><div key={i} className="exchange"><div>{a.q}</div><p>{a.answer}</p><small>{a.supported?(a.source==='gemini'?'AI + scorecard':'Scorecard'):'Outside match data'} · Match {a.round} · Ball #{a.seq}</small></div>)}
       </>:data.chat.length?data.chat.map(c=><div key={c.id} className="message"><b>{c.name}</b><small>{new Date(c.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</small><p>{c.text}</p></div>):<div className="assistant"><div className="spark"><MessagesSquare/></div><h3>Start the conversation</h3><p>Cheer for a team or call the next shot.</p></div>}
       {busy&&<p className="note">{ask?'Checking the scorecard…':'Checking your message…'}</p>}
     </div>
@@ -84,7 +86,7 @@ function Talk({data,user,open,mode,setMode,live}){
     <form className="composer" onSubmit={e=>{e.preventDefault();send();}}>
       <input aria-label={ask?'Ask about the match':'Chat message'} placeholder={ask?'Ask a question…':'Send a message…'} value={ask?question:text} onChange={e=>(ask?write:type)(e.target.value)} maxLength={ask?300:280} disabled={!live}/>
       {ask&&<button type="button" aria-label={listening?'Stop listening':'Voice question'} onClick={speak} className={listening?'listening':''}>{listening?<AudioLines/>:<Mic size={18}/>}</button>}
-      <button type="submit" aria-label="Send" className="send" disabled={busy||!live}><ArrowUp size={19}/></button>
+      <button type="submit" aria-label="Send" className="send" disabled={busy||!live||((ask||user)&&!(ask?question:text).trim())}><ArrowUp size={19}/></button>
     </form>
     {!ask&&<p className="note safety"><ShieldCheck size={14}/>Moderated chat · 5 messages per 10 seconds</p>}
   </section>;
@@ -124,7 +126,21 @@ function App(){
   const {data,status,caught}=useLive();
   const [modal,open]=useState(''),[user,setUser]=useState(null),[mode,setMode]=useState('ask'),[alerts,setAlerts]=useState(localStorage.getItem('alerts')==='on'),[notice,tell]=useState('');
   const close=()=>open('');
-  useEffect(()=>{if(localStorage.getItem('token'))api('/api/auth/me').then(r=>setUser(r.user)).catch(()=>{});},[status]);
+  useEffect(()=>{
+    const token=localStorage.getItem('token');
+    if(!token||status!=='Live')return;
+    let active=true;
+    api('/api/auth/me').then(r=>{
+      if(active&&localStorage.getItem('token')===token)setUser(r.user);
+    }).catch(error=>{
+      if(active&&error.status===401&&localStorage.getItem('token')===token){
+        localStorage.removeItem('token');
+        setUser(null);
+        tell('Session expired. Sign in again to predict or chat.');
+      }
+    });
+    return ()=>{active=false;};
+  },[status]);
   useEffect(()=>{const t=setTimeout(()=>tell(''),5000);return ()=>clearTimeout(t);},[notice]);
   async function signOut(){
     try{await api('/api/auth/logout',{});}catch{}localStorage.removeItem('token');setUser(null);close();
@@ -152,8 +168,10 @@ function App(){
     {!data?<main className="wrap loading"><Radio/>{status==='Connecting'?'Connecting to the match…':'Looking for the match server. Retrying automatically…'}</main>:
     <main className="wrap layout">
       <div className="left" id="live">
+        <h1 className="sr-only">Krikbuzz Live · India vs Australia T10</h1>
         {!live&&<div className="offline" role="status">Showing saved score · {status} · Updates paused</div>}
         <Hero s={data.match} status={status}/>
+        <OnField s={data.match}/>
         <Feed data={data} open={open}/>
       </div>
       <aside><Predict s={data.match} user={user} board={data.leaderboard} open={open} live={live}/>

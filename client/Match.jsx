@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {RunGraph} from './MatchPulse.jsx';
 import {ArrowRight,ChartNoAxesColumn,ChevronDown,Clock3,ListFilter,Radio,RotateCcw,Sparkles,Zap} from 'lucide-react';
 
 function Flag({code}){
@@ -20,14 +21,14 @@ export function Hero({s,status}) {
   const last=s.overTotals.at(-1);
   const showPrev=last && !s.thisOver.length;
   const strip=showPrev?last.balls:s.thisOver;
-  const remaining=60-s.legalBalls;
+  const remaining=s.oversLimit*6-s.legalBalls;
   const needed=chase+' from '+remaining+' balls';
   return <section className="hero" style={{"--stadium":"url(/stadium.svg)"}} aria-label="Live scoreboard">
     <div className="hero-main">
-      <div className="meta"><span className={'live '+(status==='Live'?'':'muted')}><i/>{status}</span><b>T10</b><span>•</span><span>{s.innings===1?'1st':'2nd'} innings</span><span>•</span><span>Simulation</span></div>
+      <div className="meta"><span className={'live '+(status==='Live'?'':'muted')}><i/>{status}</span><b>T10</b><span>•</span><span>{s.innings===1?'1st':'2nd'} innings</span><span>•</span><span>Demo #{s.round}</span></div>
       <div className="score" aria-live="polite"><Flag code={s.team}/><strong>{s.team}</strong><strong>{s.runs}/{s.wickets}</strong><span>({s.overs} ov)</span></div>
       <div className="opposition"><Flag code={s.opponent}/><b>{s.opponent}</b><span>{s.first?s.first.runs+'/'+s.first.wickets+' ('+s.first.overs+' ov)':'Yet to bat'}</span></div>
-      <div className="equation">{s.finished?(s.first?(chase<=0?'Australia win':chase===1?'Match tied':'India win'):'Innings complete · Target '+(s.runs+1)):s.first?'Australia need '+needed:s.round>1 && !s.legalBalls?s.lastResult.result:'India batting first'}</div>
+      <div className="equation">{s.finished?(s.first?(chase<=0?'Australia win':chase===1?'Match tied':'India win'):'Innings complete · Target '+(s.runs+1)):s.first?'Australia need '+needed:s.round>1 && s.legalBalls<6?'Last match · '+s.lastResult.result:'India batting first'}</div>
     </div>
     <div className="scorebar"><span>CRR <b>{s.runRate.toFixed(2)}</b></span>
       {s.first&&!s.finished&&<span className="rrr">RRR <b>{(chase*6/remaining).toFixed(2)}</b></span>}
@@ -72,6 +73,7 @@ function Insights({s,recap}) {
   const overs=s.finished?s.overTotals:[...s.overTotals,{runs:s.overRuns,wickets:s.thisOver.filter(x=>x==='W').length}];
   const max=Math.max(12,...overs.map(x=>x.runs));
   return <div className="inner">
+    <RunGraph s={s}/>
     <h2><ChartNoAxesColumn/>Runs per over · {s.team}</h2>
     <div className="chart">{Array.from({length:10},(_,i)=><div key={i}><div className={i===overs.length-1?'column current':'column'} style={{height:(overs[i]?.runs||0)*75/max+'%'}}><span>{overs[i]?.runs}{overs[i]?.wickets>0?<em> •</em>:''}</span></div><small>{i+1}</small></div>)}</div>
     <p className="note">Over number · Red dot marks an over with a wicket.</p>
@@ -88,7 +90,7 @@ export function Feed({data,open}) {
   </section>;
 }
 export function Catchup({balls}) {
-  const last=balls.slice(-12);
+  const last=balls.filter(b=>b.innings===balls.at(-1)?.innings).slice(-12);
   const boundaries=last.filter(b=>b.outcome===4||b.outcome===6);
   return <><h2><Clock3/>Last {last.length} deliveries</h2><div className="summary">{last.reduce((n,b)=>n+b.runs,0)} runs · {last.filter(b=>b.wicket).length} wickets · {boundaries.length} boundaries</div>
     <div className="catchstrip">{last.map(b=><Ball key={b.seq} x={b.outcome} small/>)}</div>
