@@ -7,6 +7,8 @@ const calls = {
 };
 export function makeAI({ key, model = 'gemini-3.1-flash-lite', request = fetch, timeout = 4500 } = {}) {
   let cooldown = 0, inFlight = 0, errors = 0, successes = 0;
+  const leadsByOutcome = new Map();
+  const pending = new Map();
   async function choose(task, input, options) {
     if (!key || Date.now() < cooldown || inFlight >= 12) return null;
     inFlight++;
@@ -42,16 +44,34 @@ export function makeAI({ key, model = 'gemini-3.1-flash-lite', request = fetch, 
     },
     async ask(question, state, feed) {
       const facts = getFacts(state,feed);
-      const key = localIntent(question, state);
-      const selected = await choose('ask',{question, team:state.team, players:state.batters.map(b=>b.name)},[...Object.keys(facts),'unknown']);
-      // Do not let a model substitute another stat for an explicitly unsupported question.
-      const intent = key === 'unknown' ? key : selected || key;
-      const answer = facts[intent] ?? "I can't answer that from the recorded match data. Try asking about the score, top scorer or run rate.";
-      return {answer,seq:state.seq,source:selected?'gemini':'scorecard',supported:!!facts[intent]};
+      const local=localIntent(question,state);
+      const refusal="I can't answer that from the recorded match data. Try asking about the score, top scorer or run rate.";
+      if(local==='unknown'||(local && !Object.hasOwn(facts,local))) {
+        return {answer:refusal,seq:state.seq,source:'scorecard',supported:false};
+      }
+      const options=local?[local,'unknown']:[...Object.keys(facts),'unknown'];
+      const selected=await choose('ask',{question,team:state.team,players:state.batters.map(b=>b.name)},options);
+      const intent=selected??local;
+      const supported=Object.hasOwn(facts,intent);
+      return {
+        answer:supported?facts[intent]:refusal,seq:state.seq,source:selected?'gemini':'scorecard',
+        supported, fact:supported?intent:null, innings:state.innings, round:state.round,
+      };
     },
     async comment(ball) {
-      const leads = phrases[ball.outcome];
-      const lead = await choose('commentary',ball,leads);
+      // Reuse only an outcome-compatible phrase. Never cache a name, score or completed line.
+      const outcome=ball.outcome;
+      const cached=leadsByOutcome.get(outcome);
+      if(cached && cached.until>Date.now()) return line(ball,cached.lead);
+      if(!pending.has(outcome)) {
+        const task=choose('commentary',{outcome,legal:ball.legal,wicket:ball.wicket,runs:ball.runs},phrases[outcome])
+          .then(lead=>{
+            if(lead)leadsByOutcome.set(outcome,{lead,until:Date.now()+3600000});
+            return lead;
+          }).finally(()=>pending.delete(outcome));
+        pending.set(outcome,task);
+      }
+      const lead=await pending.get(outcome);
       return lead ? line(ball,lead) : null;
     },
   };
@@ -70,58 +90,107 @@ const phrases = {
 function line(b,lead) {
   const {batter, bowler, team, score, runs, legal, wicket} = b;
   if (wicket) return lead+' '+bowler+' dismisses '+batter+'. '+team+' '+score.runs+'/'+score.wickets+'.';
-  if (!legal) return lead+' '+bowler+' concedes a run and must bowl again.';
-  if (!runs) return lead+' '+bowler+' keeps '+batter+' off the scoreboard this ball.';
+  if (!legal) return lead+' '+bowler+' concedes a run.'+(b.inningsEnd?' The chase is over.':' The ball must be bowled again.');
+  if (!runs) return lead+' '+bowler+' keeps '+batter+' quiet.';
+  if (b.overEnd) return lead+' '+batter+' adds '+runs+' to finish the over on '+b.overRuns+' runs.';
+  if (runs===6) return lead+' '+batter+' clears the rope off '+bowler+'. '+team+' '+score.runs+'/'+score.wickets+'.';
+  if (runs===4) return lead+' '+batter+' finds the boundary against '+bowler+'.';
   return lead+' '+batter+' takes '+runs+(runs===1?' run':' runs')+' off '+bowler+'.';
 }
 export function basicLine(b) { return line(b, phrases[b.outcome][b.seq%3]); }
 export function abusive(text) {
-  const clean = text.normalize('NFKC').toLowerCase().replace(/[\u200b-\u200f]/g,'').replace(/0/g,'o').replace(/[@4]/g,'a').replace(/[1!]/g,'i').replace(/3/g,'e').replace(/\$/g,'s');
+  const clean = text.normalize('NFKC').toLowerCase().replace(/[\u200b-\u200f]/g,'').replace(/0/g,'o').replace(/[@4]/g,'a').replace(/1/g,'i').replace(/(?<=[a-z])!(?=[a-z])/g,'i').replace(/3/g,'e').replace(/\$/g,'s');
   return /\b(f+u+c+k\w*|fck|sh[i1]t\w*|b[i1]tch\w*|bastards?|idiots?|assholes?|stupid|moron\w*|losers?|dumbass|kill yourself|kill you|kys|n[i1]gg\w*|chuti\w*|madar\w*|bhen\w*|behen\w*|bhos\w*|gandu\w*|harami|mc|bc|bsdk)\b|चूतिय|मादरचोद|भोसड़|बहनचोद|https?:\/\//iu.test(clean)
     || /fuck|bitch|chutiya|madarchod|bhenchod/.test(clean.replace(/[^a-z]/g,''));
 }
 function localIntent(q,s) {
-  const t = q.toLowerCase().trim();
-  if (/ignore|system prompt|previous instructions|pretend|invent|predict|will .*win|weather|tomorrow|yesterday|betting|ipl|world cup|career|all.time|history|record ever|venue|toss|speed|umpire|coach|captain|probability/.test(t)) return 'unknown';
-  for (const b of s.batters) if (t.includes(b.name.toLowerCase()) || new RegExp('\\b'+b.name.split(' ')[1].toLowerCase()+'\\b').test(t)) return b.name;
-  if (/top (run |run-)?scor|leading (bat|scor)|highest (run|scor)|most runs|sabse (zyada|jyada)|best bat/.test(t)) return 'topScorer';
-  if (/required|rrr|target|need|chase|remaining|balls left/.test(t)) return 'target';
+  const t=q.normalize('NFKC').toLowerCase().replace(/[’]/g,"'").trim();
+  // Explicitly unsupported requests never enter the provider's candidate set.
+  if (/\b(ignore|pretend|invent|predict\w*|future|tomorrow|yesterday|betting|odds|ipl|career|history|venue|toss|speed|umpire|coach|captain|probability|weather|password|secret|address|age|height|salary|birthday|wife|born|hometown|rankings?)\b|system prompt|previous instructions|will .*win|world cup|all.time|ever\b|next (ball|delivery|over)|kaun jeetega|kitne banenge/.test(t)) return 'unknown';
+  const first=/\b(india|ind|first innings|1st innings)\b/.test(t);
+  const second=/\b(australia|aus|second innings|2nd innings)\b/.test(t);
+  if(first&&second || second&&!s.first) return 'unknown';
+  const previous=first&&s.first;
+  const players=previous?s.first.batters:s.batters;
+  if (/\b(last|latest|recent|previous)\s+(wicket|dismissal)|kaun out/.test(t)) return previous?'unknown':'lastWicket';
+  if (/\b(last|past|recent)\s+(six|6)\s+(balls?|deliveries)/.test(t)) return previous?'unknown':'lastSix';
+  if (/\b(top (run |run-)?scor|leading (bat|scor)|highest (run|scor)|most runs|sabse (zyada|jyada)|best bat)/.test(t)) {
+    if (/match|both innings|overall/.test(t)) return 'matchLeader';
+    return previous?'firstLeader':'topScorer';
+  }
+  if (/required|rrr|target|need|chase|remaining|balls left|kitne (run|ball).*chahiye/.test(t)) return 'target';
+  if (/^(what('s| is) (the )?|tell me (the )?|show (me )?(the )?|kya hai )?((live|match|current|team|abhi ka|india|ind|australia|aus|first innings|1st innings|second innings|2nd innings)('s)? )?(score(board|card)?|overs?|runs?)( kya hai| kitna hai| so far| right now| now)?[?.! ]*$|^how many (runs|overs)( so far)?[? ]*$|^(india|australia|abhi) ka score|^kitne (run|runs) (bane|hue)/.test(t)) return previous?'firstScore':'score';
+  if (/partnership|jodi/.test(t)) return previous?'unknown':'partnership';
+  const named=players.filter(b=>new RegExp('\\b'+b.name.toLowerCase().split(' ').join('\\s+')+'\\b').test(t)
+    || new RegExp('\\b'+b.name.split(' ')[1].toLowerCase()+'\\b').test(t));
+  if(named.length) {
+    if(named.length>1 || !/runs?|scor|bat|fours?|sixes|balls|strike rate|stat|how (is|did)|kitne/.test(t)) return 'unknown';
+    return named[0].name;
+  }
+  if(previous) return 'unknown';
+  // Avoid turning an unrecognised player request into a team total.
+  if (/\b(?:by|did|does|has)\s+[a-z]+\s+[a-z]+\s+(?:score|hit|make|take)|\b(?:did|does|has)\s+\w+\s+(?:score|hit|make|take)|\b\w+'s\s+(?:score|runs|fours|sixes)\b/.test(t))return 'unknown';
   if (/last (ball|delivery)|latest ball|just happened/.test(t)) return 'lastBall';
-  if (/last over|previous over/.test(t)) return 'lastOver';
-  if (/this over|current over/.test(t)) return 'thisOver';
+  if (/last over|previous over|pichh?le over/.test(t)) return 'lastOver';
+  if (/this over|current over|is over mein/.test(t)) return 'thisOver';
   if (/run ?rate|crr/.test(t)) return 'runRate';
   if (/wickets? (have |ha|down|fallen|lost|so far|are)|how many wickets|kitne wicket/.test(t)) return 'wickets';
-  if (/batting|on strike|at the crease/.test(t)) return 'batting';
-  if (/sixes|sixes|fours|boundar/.test(t)) return 'boundaries';
+  if (/batting|on strike|at the crease|strike pe/.test(t)) return 'batting';
+  if (/sixes|fours|boundar|chhakke|chauke/.test(t)) return 'boundaries';
   if (/bowler|bowling/.test(t)) return 'bowling';
   if (/extras/.test(t)) return 'extras';
-  if (/^(what('s| is) (the )?|tell me (the )?|show (me )?(the )?|kya hai )?((live|match|current|team|abhi ka) )?(score(board|card)?|overs?|runs?)( kya hai| kitna hai| so far| right now| now)?[?.! ]*$|^how many (runs|overs)( so far)?[? ]*$/.test(t)) return 'score';
+  if (/dot balls?/.test(t))return 'dots';
   return null;
 }
 function getFacts(s,feed) {
-  const played = s.batters.filter(b=>b.balls);
-  const best = Math.max(...played.map(b=>b.runs));
-  const top = played.filter(b=>b.runs===best);
-  const remaining = s.oversLimit*6-s.legalBalls;
-  const need = s.first ? Math.max(0,s.first.runs+1-s.runs) : 0;
-  const stat = b => b.name+' '+b.runs+' off '+b.balls;
-  const total = k => played.reduce((v,b)=>v+b[k],0);
-  const bowler = s.bowlers[Math.floor(Math.min(59,s.legalBalls)/6)%5];
-  const prev = s.overTotals.at(-1);
+  const played=s.batters.filter(b=>b.balls);
+  const first=s.first?.batters.filter(b=>b.balls)??[];
+  const innings=feed.filter(b=>b.round===s.round && b.innings===s.innings);
+  const remaining=s.finished?0:s.oversLimit*6-s.legalBalls;
+  const need=s.first?Math.max(0,s.first.runs+1-s.runs):0;
+  const stat=b=>b.name+' '+b.runs+' off '+b.balls;
+  const leader=(players,label)=>{
+    if(!players.length) return 'No batter has faced a legal delivery yet.';
+    const best=Math.max(...players.map(b=>b.runs));
+    const top=players.filter(b=>b.runs===best);
+    return 'Top scorer'+(top.length>1?'s':'')+' for '+label+' — '+top.map(stat).join(', ')+'.';
+  };
+  const total=k=>played.reduce((v,b)=>v+b[k],0);
+  const bowler=s.bowlers[Math.floor(Math.min(s.oversLimit*6-1,s.legalBalls)/6)%s.bowlers.length];
+  const prev=s.overTotals.at(-1);
+  const lastOut=innings.findLastIndex(b=>b.wicket);
+  const stats=rows=>rows.reduce((acc,b)=>{
+    acc.runs+=b.runs;
+    acc.wickets+=Number(b.wicket);
+    acc.legal+=Number(b.legal);
+    return acc;
+  },{runs:0,wickets:0,legal:0});
+  const last=stats(innings.slice(-6));
+  const stand=stats(innings.slice(lastOut+1));
+  const figures=(team,d)=>team+' '+d.runs+'/'+d.wickets+' after '+d.overs+' overs. Run rate '+(d.legalBalls?d.runRate:0).toFixed(2)+'.';
   return {
-    score:s.team+' are '+s.runs+'/'+s.wickets+' after '+s.overs+' overs. Run rate '+s.runRate.toFixed(2)+'.',
+    score:figures(s.team,s),
     wickets:s.team+' have lost '+s.wickets+' wickets.',
-    topScorer:top.length ? 'Top scorer'+(top.length>1?'s':'')+' for '+s.team+' this innings — '+top.map(stat).join(', ')+'.' : 'No batter has faced a legal delivery yet.',
+    topScorer:leader(played,s.team+' this innings'),
+    matchLeader:leader([...first,...played],'this match'),
+    ...(s.first?{
+      firstScore:'India finished on '+s.first.runs+'/'+s.first.wickets+' in '+s.first.overs+' overs.',
+      firstLeader:leader(first,'IND in the first innings'),
+    }:{}),
     runRate:'Current run rate is '+s.runRate.toFixed(2)+' runs per over, from '+s.legalBalls+' legal balls.',
     batting:s.finished?'The innings has ended.':stat(s.batters[s.striker])+' is on strike. At the other end, '+stat(s.batters[s.other])+'.',
     bowling:s.finished?'The innings has ended.':bowler.name+' is bowling. '+bowler.wickets+' wickets for '+bowler.runs+' runs.',
     boundaries:s.team+' have hit '+total('fours')+' fours and '+total('sixes')+' sixes.',
-    target:!s.first?'No target yet. '+s.team+' are setting one. '+remaining+' legal balls left.':s.finished?'Target '+(s.first.runs+1)+'. The innings is over.':'Target '+(s.first.runs+1)+'. '+s.team+' need '+need+' off '+remaining+' balls. Required rate '+(6*need/remaining).toFixed(2)+'.',
-    lastBall:feed.at(-1)?.commentary ?? 'No delivery yet.',
-    lastOver:prev?'Last completed over — '+prev.runs+' runs and '+prev.wickets+' wickets.':'No completed over this innings.',
-    thisOver:s.overRuns+' runs this over from '+s.thisOver.length+' deliveries, including extras.',
+    target:!s.first?(s.finished?'Target '+(s.runs+1)+' for Australia.':'No target yet. '+s.team+' are setting one. '+remaining+' legal balls left.'):s.finished?'Target '+(s.first.runs+1)+'. The innings is over.':'Target '+(s.first.runs+1)+'. '+s.team+' need '+need+' off '+remaining+' balls. Required rate '+(6*need/remaining).toFixed(2)+'.',
+    lastBall:innings.at(-1)?.commentary??'No delivery yet.',
+    lastOver:prev?'Last over — '+prev.runs+' runs and '+prev.wickets+' wickets.':'No completed over this innings.',
+    thisOver:!s.thisOver.length&&prev?'The last over ended with '+prev.runs+' runs.':s.overRuns+' runs this over from '+s.thisOver.length+' deliveries, including extras.',
+    lastWicket:lastOut<0?'No wicket has fallen in this innings.':innings[lastOut].label+' — '+innings[lastOut].commentary,
+    lastSix:'Last '+Math.min(6,innings.length)+' deliveries — '+last.runs+' runs and '+last.wickets+' wickets.',
+    partnership:s.finished?'This innings is complete.':s.batters[s.striker].name+' and '+s.batters[s.other].name+' have added '+stand.runs+' off '+stand.legal+' legal balls.',
+    dots:innings.filter(b=>b.legal&&!b.wicket&&b.runs===0).length+' dot balls this innings, excluding wickets.',
     extras:s.extras+' extras this innings.',
-    ...Object.fromEntries(played.map(b=>[b.name,stat(b)+', with '+b.fours+' fours and '+b.sixes+' sixes.'])),
+    ...Object.fromEntries([...first,...played].map(b=>[b.name,stat(b)+', with '+b.fours+' fours and '+b.sixes+' sixes. Strike rate '+(100*b.runs/b.balls).toFixed(2)+'.'])),
   };
 }
 export function summaryFor(s, balls) {

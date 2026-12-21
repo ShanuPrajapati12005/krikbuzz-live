@@ -152,7 +152,7 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   });
   router.post('/ask',throttle(24,60000),async(req,res)=>{
     const s=store.state();
-    res.json(await ai.ask(input(req.body?.question,300),s,store.balls(Math.max(s.seq-10,0))));
+    res.json(await ai.ask(input(req.body?.question,300),s,store.inningsBalls(s.round,s.innings)));
   });
   router.post('/simulate',auth,throttle(8,10000),(req,res)=>{
     check(req.user.role==='admin',403,'Only the match admin can simulate deliveries.');

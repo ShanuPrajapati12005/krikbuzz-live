@@ -206,3 +206,28 @@ test('browser only becomes live after all replayed balls and the matching scoreb
     });
   });
 });
+
+test('a provider timeout does not block the feed or allow an unmoderated post',async t=>{
+  const request=(_,options)=>new Promise((resolve,reject)=>{
+    options.signal.addEventListener('abort',()=>reject(options.signal.reason),{once:true});
+  });
+  const ai=makeAI({key:'fixture',timeout:160,request});
+  const {url,api,tick,open}=await setup(t,{ai});
+  const {token}=await api('auth/signup',fan,null,201);
+  const ws=open(url.replace('http','ws')+'/ws?matchId=demo&since=0');
+  t.after(()=>ws.terminate());
+  await once(ws,'open');
+  const frame=once(ws,'message');
+  tick(4);
+  const delivery=JSON.parse((await frame)[0]);
+  assert.equal(delivery.seq,1);
+  assert.equal(delivery.score.runs,4);
+  assert.equal(ai.status().errors,0);
+  const [answer]=await Promise.all([
+    api(match+'ask',{question:'What is the score?'}),
+    api(match+'chat',{text:'Hello fans'},token,503),
+  ]);
+  assert.match(answer.answer,/4\/0/);
+  assert.equal((await api(match+'chat')).messages.length,0);
+  assert(ai.status().errors>=3);
+});
