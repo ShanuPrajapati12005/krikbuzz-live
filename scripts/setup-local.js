@@ -8,7 +8,7 @@ const values=[
   'HOST=127.0.0.1','PORT=3000','DB_PATH=data/krikbuzz.sqlite',
   'ADMIN_EMAIL=admin@krikbuzz.test','ADMIN_PASSWORD='+randomBytes(24).toString('base64url'),
   'VAPID_SUBJECT=mailto:admin@krikbuzz.test','VAPID_PUBLIC_KEY='+keys.publicKey,'VAPID_PRIVATE_KEY='+keys.privateKey,
-  'GEMINI_MODEL=gemini-3.1-flash-lite','GEMINI_API_KEY=',
+  'AI_WHILE_WATCHING=1','GEMINI_MODEL=gemini-3.5-flash-lite','GEMINI_API_KEY=',
 ];
 try {
   writeFileSync('.env',values.join('\n')+'\n',{flag:'wx',mode:0o600});

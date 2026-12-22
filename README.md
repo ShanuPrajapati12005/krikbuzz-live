@@ -17,20 +17,23 @@ Open [the match centre](http://127.0.0.1:3000). If dependencies are already inst
 
 ## Configuration and test logins
 
-Copy [.env.example](.env.example) to `.env` for local overrides. Keep the real file outside version control.
+Run `npm run setup:local` after `npm ci` to create an ignored `.env` with a random local admin password and Web Push keys. It leaves an existing file unchanged. Alternatively copy [.env.example](.env.example) and supply your own values. Use a real contact address for VAPID on a live host. Keep secrets in the hosting provider's environment settings.
 
 | Variable | Purpose |
 | --- | --- |
 | HOST and PORT | Defaults to 127.0.0.1 and 3000. For a container bind 0.0.0.0. |
 | DB_PATH | Defaults to data/krikbuzz.sqlite. Use a mounted volume in production. |
 | TRUST_PROXY | Leave at 0 unless there is exactly one trusted proxy. |
-| GEMINI_API_KEY and GEMINI_MODEL | Enable the Gemini adapter on the server. Default model is gemini-3.1-flash-lite. Budget for one request per live delivery (about 32,000 per day at continuous uptime) plus moderation, questions and summaries. |
+| GEMINI_API_KEY and GEMINI_MODEL | Enable the Gemini adapter on the server. Default model is gemini-3.5-flash-lite. Budget for one request per live delivery (about 32,000 per day at continuous uptime) plus moderation, questions and summaries. |
+| AI_WHILE_WATCHING | Local setup sets 1 to save quota while nobody is connected. The simulator still stores a factual line on every delivery. Set 0 on the live host for continuous Gemini commentary. |
+| VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY | Enable background wicket notifications. Keep the same key pair between restarts. |
+| REDIS_URL, REDIS_CHANNEL, GATEWAY_PORT | Optional second WebSocket hub on the same host. The gateway defaults to port 3001. |
 | ADMIN_EMAIL and ADMIN_PASSWORD | Optional first-run admin provision. Use a new email and a unique password of at least 14 characters. |
 
 - **Guest** — Open the home page directly. Scores, Q&A, recent chat and the leaderboard are public.
 - **Test fan** — Choose **Sign in → Try as a demo fan**. Each tester gets a fresh fan account through the normal signup route, so two judges can predict the same over independently. The browser generates a random address under `demo.test` and a disposable password. Only the session token is saved in the browser. Access ends on sign-out or session expiry. The account, chat messages and predictions remain in the demo database.
 - **Returning fan** — Choose **Sign in → New here? Create an account** with a display name, unique email and an 8–128 character test password. Sign out and sign back in with the same details to test the login route.
-- **Admin** — Set both admin variables before starting. The first boot creates that account. Later restarts preserve the stored credentials. The app refuses to promote an existing fan with that email. Use a local test instance to verify manual simulation. Never put the real admin credentials in a public repo.
+- **Admin** — For local setup sign in with `admin@krikbuzz.test` and the generated `ADMIN_PASSWORD` from your private `.env`. Open the profile menu for the admin panel, connection count, model status, next-over votes and simulation control. For a live deployment set both admin variables before starting. The first boot creates that account. Later restarts preserve the stored credentials. The app refuses to promote an existing fan with that email. Use a local test instance to verify manual simulation. Never put the real admin credentials in a public repo.
 
 ## Contract
 
@@ -57,10 +60,11 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 | Area | Current evidence |
 | --- | --- |
 | Auth, roles, scoring, chat, predictions, leaderboard, replay | Local server routes implemented. Integration tests exercise the actual HTTP and WS handlers using local IPC. |
-| Realtime | Fresh-install run with 50 simultaneous sockets and 250 timed deliveries reached p95 26 ms and max 28 ms on Windows IPC. An independent test recovered 208 deliveries across a round change. The latest localhost TCP probe measured p95 17 ms and max 18 ms on 250 deliveries across 50 sockets. One client rejoined after missing three deliveries and received the next live ball. Public internet latency remains unmeasured. |
-| AI | Provider integration with schema-constrained choices, scorecard fallback and mock tests. Live Gemini calls and quota need verification. |
+| Realtime | Fresh-install run with 50 simultaneous sockets and 250 timed deliveries reached p95 26 ms and max 28 ms on Windows IPC. An independent test recovered 208 deliveries across a round change. A localhost TCP probe with Gemini enabled measured p95 166 ms and max 212 ms on 250 updates across 50 sockets. One client rejoined after missing three deliveries and received the next live ball. Public internet latency remains unmeasured. |
+| AI | Live Gemini 3.5 Flash-Lite checks passed for commentary, top scorer, moderation of a positive and an abusive post, and a three-highlight recap. Some requests failed during continuous play, which used the scorecard fallback. The admin panel reports failures and skipped requests. Check quota before deployment. |
 | UI | The match centre includes an interactive over chart, live player strip, innings comparison, match recap and pick history. React rendering tests cover both innings. Chrome checks cover mobile navigation, keyboard focus, prediction scoring, Q&A, chat and offline replay. |
-| Extras | Innings highlights, voice input where supported, cached last score and browser notifications while connected. Closed-tab push and Redis scale-out remain open. |
+| Two WebSocket hubs | Redis 7 CI exercises 25 sockets per hub, ordered replay, sync and fan chat. Both processes use one local database. |
+| Extras | Voice input in supported browsers, cached offline scorecard, background Web Push and connected-tab alerts. Automated tests cover encrypted push construction and the worker handler. Physical phone delivery and microphone input still need device tests. |
 | Deployment | Container build recipe included. Public preview, container run and incognito checks pending. |
 
 ## Following a match
@@ -69,6 +73,10 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 - While reading older commentary, use the new deliveries button to jump back to the latest ball. **Catch up** holds the last 12 deliveries of the current innings still while the match continues.
 - Select a bar in **Runs by over** to see that over's deliveries. A red dot marks an over with a wicket. The score stays live while you review a previous over. Select **Latest** to return. **Wd** is a wide and **Nb** is a no-ball.
 - The moon button switches to dark mode. The bell requests wicket notifications. All players and match events are simulated.
+
+## Optional second WebSocket hub
+
+Start the primary first, then run `npm run gateway` with the same local `DB_PATH`, `REDIS_URL` and `REDIS_CHANNEL`. Keep HTTP and the simulator on the primary. Balance only upgrades to `/ws` across both ports. The gateway's `/api/health` reports readiness. Both processes must share a local disk that supports SQLite WAL. Never run a second simulator on this file.
 
 ## Run in a container
 
@@ -82,6 +90,8 @@ docker run --rm -p 127.0.0.1:3100:3000 -v krikbuzz-data:/data krikbuzz-live
 ## Verify
 
 With Google Chrome installed, `npm run test:ui` builds the client and launches a temporary local match in a fresh browser context. Use `BROWSER_CHANNEL=msedge` for an installed Edge browser. The test uses in-memory SQLite and scripted deliveries. It checks for horizontal page overflow at nine widths from 320 to 1366 CSS pixels, tests both innings, verifies a scored prediction, switches between a demo fan and a returning fan and checks an offline reload followed by a two-delivery replay. It runs automated axe checks on selected views. Manual screen reader and physical mobile tests remain useful.
+
+Run `npm run test:redis` with a test Redis URL to use temporary match storage and an isolated channel. Run `npm run test:ai` for a bounded live provider check that uses up to five requests. This consumes provider quota. The CI suite uses model fixtures and requires no Gemini credentials.
 
 Run `npm test` for scoring, auth and replay tests. Use a second terminal while the app runs to test the network endpoint.
 
@@ -101,6 +111,7 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | ChatGPT / Codex, 22 Dec | Reviewed the ChaiUI page layout and built a custom scoreboard, over selector and end-of-over commentary rows. | Tested over selection by keyboard and pointer, live updates during review, a change of innings and accessible labels in Chrome. |
 | ChatGPT / Codex, 22 Dec | Changed commentary to request a fresh choice for every live ball and restricted unsupported questions. | Simulated out-of-order replies, rate limits and irrelevant model selections. Live credentials are still required. |
 | ChatGPT / Codex, 22 Dec | Added an individual demo fan sign-in for reviewers. | Verified session restoration, a locked prediction, sign-out and returning to the original fan through password login in Chrome. |
+| ChatGPT / Codex, 22 Dec | Fixed input focus, added the admin panel, Redis gateway, push subscriptions, provider probe and recap ranking. | Checked role denials, both themes, simulated disconnections, malformed highlight IDs, Redis 7 CI and five live provider responses. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).

@@ -10,6 +10,10 @@ flowchart TD
   G --> D[(SQLite transaction)]
   D --> H[WebSocket hub]
   H --> B[Fan browser]
+  H --> R1[Redis Pub/Sub]
+  R1 --> W[Second WebSocket hub]
+  D -->|Read-only replay| W
+  W --> B
   B -->|Bearer auth and requests| A[Express API]
   A --> D
   B -->|Reconnect with since| R[Replay ordered log]
@@ -33,6 +37,7 @@ flowchart TD
 | balls | seq, round, innings and JSON delivery. Indexed by round, innings, seq. Delivery facts are fixed. Commentary may be enriched asynchronously. |
 | predictions | Primary key on user, round, innings, over. Stores bucket, awarded points and actual runs. |
 | chat | id, user id, timestamp and accepted text. The latest 50 are shown. |
+| push_subscriptions | Unique browser endpoint and push subscription material. The server retires 404 and 410 destinations. These rows are private. |
 | recaps | round and innings, summary and up to three highlights linked to sequence numbers. |
 
 ## What happens when a fan reconnects?
@@ -45,13 +50,23 @@ The score, delivery and over settlement commit in one transaction before broadca
 
 ## How is AI grounded?
 
-The server uses recorded facts to compute player totals, run rate, target and remaining balls. Gemini can choose a supported question intent. It cannot supply arbitrary figures. Unknown questions receive a refusal. Model classification can still select a wrong intent, so test unsupported, ambiguous and multilingual questions. Commentary starts as a fact-based line. For each new simulated delivery the model chooses among complete one-line calls built from that delivery and its chase context. The server saves a valid selection by sequence number and sends a separate commentary frame. No model call gates the live ball. The summary uses stored events. A local abuse check runs before an optional model decision. If the configured provider is unavailable, chat submission fails closed. With no key the app uses local checks and scorecard templates.
+The server uses recorded facts to compute player totals, run rate, target and remaining balls. Gemini can choose a supported question intent. It cannot supply arbitrary figures. Unknown questions receive a refusal. Model classification can still select a wrong intent, so test unsupported, ambiguous and multilingual questions. Commentary starts as a fact-based line. For each new simulated delivery the model chooses among complete one-line calls built from that delivery and its chase context. The server saves a valid selection by sequence number and sends a separate commentary frame. No model call gates the live ball. The summary ranks up to three distinct sequence IDs from this innings. The model sees the final delivery and up to eight other high-impact plays. Only IDs in the candidate list are accepted. A very short chase can have fewer than three events. The server restores the recorded text and orders the highlights by sequence. A local abuse check runs before an optional model decision. If the configured provider is unavailable, chat submission fails closed. With no key the app uses local checks and scorecard templates.
 
 There is one commentary request per live ball while the provider is available, regardless of fan count. The simulator runs every 2.7 seconds, so continuous use can reach roughly 32,000 commentary requests per day. The initial seed history is local. Check budget and quota before enabling the provider. A 429 pauses only the affected task for 30 seconds. Authentication failures pause the provider. Overload and timeouts leave the factual line in place. Questions, moderation and summary requests are separate.
 
+## How do both hubs stay in sync?
+
+One primary process owns simulation, writes, HTTP rate limits, AI calls and notification delivery. It broadcasts locally and publishes event frames to a dedicated Redis channel. The optional gateway subscribes and reads the same SQLite file in read-only mode. A read transaction pins an empty replay tail and its final score snapshot together. Late duplicate frames are skipped. A gap, lost subscription or lag behind the log closes affected sockets so clients replay from their saved sequence. Redis carries live signals. SQLite retains the durable delivery history.
+
+The optional local setting `AI_WHILE_WATCHING=1` skips external commentary and summary requests when there are no sockets on a standalone server. Enabling Redis disables that optimization because viewers may connect to the other hub. The deployed default requests model choices for every delivery. The 14-second model deadline runs independently of the ball clock.
+
+## How do wicket notifications work?
+
+After broadcasting the live wicket, the server queues Web Push with a 60-second lifetime. Only HTTPS endpoints on supported browser push services are accepted. Subscribers can unregister from the bell. A service worker displays the notification using the delivery sequence as a tag. A connected browser falls back to local notifications when push registration fails. Real background delivery depends on the device, browser permission, an active subscription and a secure origin.
+
 ## What breaks at 100,000 fans?
 
-A single Node process has finite file descriptors, CPU, memory and outbound bandwidth. Full match snapshots per event increase fan-out cost. Slow sockets are dropped above a buffer threshold and recover using the log. A single SQLite writer and process-local rate limiter fit one host. Horizontal scaling needs a shared durable store, one simulator leader, a distributed rate limiter and WebSocket gateways. Compact ball deltas reduce bandwidth. With Redis Pub/Sub, each gateway must check sequence gaps against the durable log after a subscription interruption. A distributed version also needs a replay high-water mark and live-event buffer. The current build does not claim that capacity.
+A single Node process has finite file descriptors, CPU, memory and outbound bandwidth. Full match snapshots per event increase fan-out cost. Slow sockets are dropped above a buffer threshold and recover using the log. A single SQLite writer and process-local rate limiter fit one host. Scaling beyond one machine needs a networked durable store, one simulator leader, a distributed rate limiter and WebSocket gateways. Compact ball deltas reduce bandwidth. With Redis Pub/Sub, each gateway must check sequence gaps against the durable log after a subscription interruption. A distributed version also needs a replay high-water mark and live-event buffer. The current build does not claim that capacity.
 
 ## Deployment constraints
 

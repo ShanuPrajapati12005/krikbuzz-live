@@ -65,6 +65,8 @@ test('a rate-limited commentary call does not silence chat moderation',async()=>
   assert.equal(await ai.comment(a.ball,a.state),null);
   assert.equal(await ai.moderate('Good shot'),'allow');
   assert.equal(requests,2);
+  assert.equal(ai.status().skipped,1);
+  assert.equal(ai.status().reasons.commentary,'Rate limit');
 });
 
 test('the model cannot substitute a valid but unrelated fact for an unknown question',async t=>{
@@ -80,4 +82,24 @@ test('English and Hinglish abuse with punctuation is blocked, sports criticism i
   assert(abusive('you idiot!'));
   assert(abusive('chutiya!'));
   assert(!abusive('That was a bad over. Come on India!'));
+});
+
+test('summary ranks three actual moments and refuses duplicates or foreign IDs',async t=>{
+  const db=openStore(':memory:');
+  t.after(()=>db.close());
+  for(let i=0;i<10;i++)db.deliver('W');
+  const s=db.state(),feed=db.inningsBalls(s.round,s.innings);
+  const pick=ids=>makeAI({key:'fixture',request:async()=>provider(ids)}).recap(s,feed);
+  const recap=await pick(['10','2','5']);
+  assert.deepEqual(recap.highlights.map(h=>h.seq),[2,5,10]);
+  assert.match(recap.title,/Key moment at 1.4/);
+  assert.equal(await pick(['10','10','5']),null);
+  assert.equal(await pick(['10','2','999']),null);
+});
+
+test('unknown players and Hinglish questions stay grounded',async t=>{
+  const ask=fixture(t,[6,1,4]);
+  assert.equal((await ask('Sixes by Kohli?')).supported,false);
+  assert.equal((await ask('sabse zyada paise kiske hain?')).supported,false);
+  assert.match((await ask('sabse zyada runs kisne banaye?')).answer,/Mehta 7/);
 });

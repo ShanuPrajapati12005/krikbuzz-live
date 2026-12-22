@@ -30,7 +30,7 @@ function credentials(body) {
   return {email,password:body.password};
 }
 
-export async function createApp({path=':memory:', interval=2700, seed=true, ai=makeAI(), admin, proxy=false,publisher,notifications}={}) {
+export async function createApp({path=':memory:', interval=2700, seed=true, ai=makeAI(), admin, proxy=false,publisher,notifications,aiWhileWatching=false}={}) {
   const store = openStore(path);
   if (admin) {
     const creds=credentials(admin);
@@ -61,11 +61,8 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
       hub.broadcast({type:'commentary',seq:b.seq,commentary:text,source:'gemini'});
     }
     if (!b.inningsEnd) return;
-    const lines=s.summary.highlights;
-    const selected=await ai.choose('summary',lines,lines.map(x=>String(x.seq)));
-    if (!selected || stopped) return;
-    const top=lines.find(x=>String(x.seq)===selected);
-    const summary={...s.summary,source:'gemini',title:s.summary.title+' Key moment at '+top.label+' — '+top.text};
+    const summary=await ai.recap(s,store.inningsBalls(b.round,b.innings));
+    if(!summary||stopped)return;
     store.updateRecap(b.round,b.innings,summary);
     hub.broadcast({type:'summary',recap:{...summary,round:b.round,innings:b.innings}});
   }
@@ -79,7 +76,8 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
     if(b.wicket&&notifications)setImmediate(()=>{
       if(!stopped)void notifications.wicket(store,b).catch(()=>console.warn('Wicket notification failed.'));
     });
-    if (ai.enabled) void enrich(event).catch(()=>console.warn('Optional commentary update failed.'));
+    // Optional local cost control. A second hub can have viewers the primary cannot see.
+    if (ai.enabled&&(!aiWhileWatching||publisher||hub.count()>0)) void enrich(event).catch(()=>console.warn('Optional commentary update failed.'));
     return b;
   }
   const timer = interval ? setInterval(()=>tick(),interval) : null;

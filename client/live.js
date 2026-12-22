@@ -8,7 +8,7 @@ export async function api(path, body) {
     method:body?'POST':'GET',
     headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
     body:body?JSON.stringify(body):undefined,
-    signal:AbortSignal.timeout(9000),
+    signal:AbortSignal.timeout(/\/(ask|chat)$/.test(path)&&body?17000:9000),
   });
   const data=await res.json();
   if(!res.ok) {

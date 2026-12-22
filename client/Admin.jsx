@@ -39,7 +39,8 @@ export function Admin({data,live,signOut}) {
       <div className="row"><span>Connected on this server</span><b>{stats.watching}</b></div>
       <div className="row"><span>Simulator</span><b>{stats.interval?'Every '+stats.interval/1000+'s':'Manual'}</b></div>
       <div className="row"><span>AI provider</span><b>{!ai.configured?'Local rules':ai.lastError?'Fallback active':ai.successes?'Gemini':'Awaiting response'}</b></div>
-      {ai.configured&&<small>{ai.model} · {ai.successes} successful · {ai.errors} failed</small>}
+      {ai.configured&&<small>{ai.model} · {ai.successes} successful · {ai.errors} failed · {ai.skipped} skipped</small>}
+      {ai.failedTasks.map(task=><small key={task}>{task} · {ai.reasons[task]}</small>)}
       {stats.next?<div className="votes">
         <div className="row"><b>{stats.next.innings===1?'IND':'AUS'} · Over {stats.next.over}</b><span>{total} {total===1?'pick':'picks'}</span></div>
         {Object.entries(stats.votes).map(([bucket,n])=><div key={bucket}><span>{bucket}</span>

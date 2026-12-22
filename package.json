@@ -14,6 +14,7 @@
     "setup:local": "node scripts/setup-local.js",
     "gateway": "node --env-file-if-exists=.env server/gateway.js",
     "test:redis": "node --env-file-if-exists=.env scripts/probe-redis.js",
+    "test:ai": "node --env-file-if-exists=.env scripts/probe-ai.js",
     "test:live": "node scripts/probe.js",
     "test:ui": "node scripts/build.js && node test/browser.js"
   },

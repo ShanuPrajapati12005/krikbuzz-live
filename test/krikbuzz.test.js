@@ -278,3 +278,21 @@ test('web push discovery exposes only a public key and rejects unknown destinati
   assert.deepEqual(await api(match+'push'),{publicKey:'fixture'});
   await api(match+'push',{subscription:{endpoint:'https://example.test/test'}},null,400);
 });
+
+test('local viewer-only mode saves deliveries without spending quota on an empty hub',async t=>{
+  let requests=0;
+  const ai=makeAI({key:'fixture',request:async(_,params)=>{
+    requests++;
+    const choice=JSON.parse(params.body).generationConfig.responseJsonSchema.enum[0];
+    return Response.json({candidates:[{content:{parts:[{text:JSON.stringify(choice)}]}}]});
+  }});
+  const {url,tick,open,store}=await setup(t,{ai,aiWhileWatching:true});
+  tick(1);
+  assert.equal(requests,0);
+  assert.equal(store.balls()[0].source,'scorecard');
+  const ws=open(url.replace('http','ws')+'/ws?matchId=demo&since=1');
+  t.after(()=>ws.terminate());
+  await once(ws,'open');
+  tick(6);
+  assert.equal(requests,1);
+});
