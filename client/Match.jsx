@@ -128,8 +128,12 @@ function hindi(b){
   if(b.runs===6)return 'छक्का! '+b.batter+' का शानदार शॉट। '+score;
   return b.batter+' ने '+b.runs+' रन लिए। '+score;
 }
-function Commentary({s,balls}) {
-  const [lang,setLang]=useState(()=>globalThis.localStorage?.getItem('language')||'en');
+function hinglish(b){
+  const line=b.wicket?b.bowler+' ne '+b.batter+' ko out kiya!':!b.legal?(b.outcome==='Wd'?'Wide':'No ball')+', ek extra run.':
+    !b.runs?'Dot ball, koi run nahi.':b.runs===4?b.batter+' ka chauka!':b.runs===6?b.batter+' ka chhakka!':b.batter+' ne '+b.runs+' run liye.';
+  return line+' '+b.team+' '+b.score.runs+'/'+b.score.wickets;
+}
+function Commentary({s,balls,lang,setLang}) {
   const [filter,setFilter]=useState('All balls'),[limit,setLimit]=useState(12);
   const heading=useRef(null);
   const [through,hold]=useState(null);
@@ -159,7 +163,7 @@ function Commentary({s,balls}) {
       {['All balls','Boundaries','Wickets'].map(name=><button key={name} aria-pressed={filter===name}
         onClick={()=>{setFilter(name);setLimit(12);hold(null);}}>{name}</button>)}
       <button className="language" lang={lang==='en'?'hi':'en'} title="Switch commentary language" onClick={()=>{
-        const next=lang==='en'?'hi':'en';localStorage.setItem('language',next);setLang(next);
+        const next=lang==='en'?'hi':'en';setLang(next);
       }}>{lang==='en'?'हिंदी':'English'}</button>
     </div>
     {unseen>0&&<div className="new-balls"><button onClick={resume}><ArrowUp size={15}/>{unseen} new {unseen===1?'delivery':'deliveries'}</button></div>}
@@ -173,7 +177,7 @@ function Commentary({s,balls}) {
       <article className={'delivery '+(!i&&through===null?'new':'')}>
       <div className="stamp"><b>{b.label}</b><small>{b.team}</small></div>
       <Ball x={b.outcome}/>
-      <div className="play"><b>{b.bowler} to {b.batter}</b><p lang={lang}>{lang==='hi'?hindi(b):b.commentary}{lang==='en'&&b.source==='gemini'&&<small className="credit">AI</small>}</p></div>
+      <div className="play"><b>{b.bowler} to {b.batter}</b><p lang={lang==='mix'?'hi-Latn':lang}>{lang==='hi'?hindi(b):lang==='mix'?hinglish(b):b.commentary}{lang==='en'&&b.source==='gemini'&&<small className="credit">AI</small>}</p></div>
       <div className="tally"><b>{b.score.runs}/{b.score.wickets}</b><small>{new Date(b.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</small></div>
     </article></div>)}</div>
     {limit<shown.length&&<button className="more" onClick={()=>setLimit(l=>l+15)}>Earlier deliveries <ChevronDown size={16}/></button>}
@@ -205,7 +209,7 @@ function Insights({s,recap,balls}) {
 
 export const matchViews=['Commentary','Scorecard','Insights','Players'];
 
-export function Feed({data,open,view='Commentary',onView}) {
+export function Feed({data,open,view='Commentary',onView,lang,setLang,favourite}) {
   const {match:s,balls,recap}=data;
   return <section className="card feed" aria-label="Match details">
     <Tabs.Root value={view} onValueChange={onView}>
@@ -216,10 +220,10 @@ export function Feed({data,open,view='Commentary',onView}) {
         </Tabs.List>
         <button title="Catch up" aria-label="Catch up on recent deliveries" className="catch" onClick={()=>open('catch')}><RotateCcw size={16}/><span>Catch up</span></button>
       </div>
-      <Tabs.Panel value="Commentary"><Commentary key={s.round} s={s} balls={balls}/></Tabs.Panel>
+      <Tabs.Panel value="Commentary"><Commentary lang={lang} setLang={setLang} key={s.round} s={s} balls={balls}/></Tabs.Panel>
       <Tabs.Panel value="Scorecard"><Scorecard key={s.round} s={s}/></Tabs.Panel>
       <Tabs.Panel value="Insights"><Insights s={s} recap={recap} balls={balls}/></Tabs.Panel>
-      <Tabs.Panel value="Players"><Players key={s.round} s={s} balls={balls}/></Tabs.Panel>
+      <Tabs.Panel value="Players"><Players favourite={favourite} key={s.round} s={s} balls={balls}/></Tabs.Panel>
     </Tabs.Root>
   </section>;
 }

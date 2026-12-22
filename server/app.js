@@ -4,7 +4,7 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { openStore, check } from './store.js';
 import { createHub, publicMatch, cursor } from './hub.js';
-import { makeAI } from './intelligence.js';
+import { abusive,makeAI } from './intelligence.js';
 
 function throttle(limit, period) {
   const seen=new Map();
@@ -113,7 +113,9 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   }
   app.post('/api/auth/signup',authLimit,async(req,res)=>{
     const body=req.body ?? {};
-    const user=await store.register({...credentials(body),name:input(body.name,40)});
+    const name=input(body.name,40);
+    check(!abusive(name),422,'Please choose a respectful display name.');
+    const user=await store.register({...credentials(body),name});
     res.status(201).json(store.issue(user));
   });
   app.post('/api/auth/login',authLimit,async(req,res)=>{
@@ -121,7 +123,51 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
     res.json(store.issue(await store.login(email,password)));
   });
   app.post('/api/auth/logout',auth,(req,res)=>{store.logout(req.token);res.json({ok:true});});
-  app.get('/api/auth/me',auth,(req,res)=>res.json({user:req.user}));
+  const account=store.account;
+  const accountLimit=throttle(10,60000);
+  const profileInfo=(req,res)=>res.json(account.info(req.user,req.token));
+  app.get('/api/auth/me',auth,profileInfo);
+  app.post('/api/account/preferences',auth,throttle(40,60000),(req,res)=>{
+    const body=req.body??{};
+    const name=body.name===undefined?undefined:input(body.name,40);
+    if(name)check(!abusive(name),422,'Please choose a respectful display name.');
+    account.save(req.user,body,name);
+    req.user=store.session(req.token);
+    if(name)for(const id of ids){
+      hub.broadcast({type:'identity',matchId:id,userId:req.user.id,name});
+    }
+    profileInfo(req,res);
+  });
+  app.post('/api/account/sessions',auth,(req,res)=>{
+    check(['others','all'].includes(req.body?.scope),400,'Choose which sessions to end.');
+    account.invalidate(req.user.id,req.body.scope==='others'?req.token:undefined);
+    res.json({ok:true});
+  });
+  async function confirm(req){
+    const login=credentials({email:req.user.email,password:req.body?.currentPassword});
+    try{await store.login(login.email,login.password);}
+    catch(e){if(e.status===401)check(false,400,'Current password is incorrect.');throw e;}
+    account.validate(req.user,req.token);
+  }
+  app.post('/api/account/recovery',auth,accountLimit,async(req,res)=>{
+    await confirm(req);
+    res.json({code:account.issueCode(req.user,req.token)});
+  });
+  app.post('/api/auth/recover',authLimit,async(req,res)=>{
+    const creds=credentials(req.body??{}),code=input(req.body?.code,64);
+    const owner=account.recoveryOwner(creds.email,code);
+    await account.replace(owner,null,creds,'recover',code);
+    res.json({ok:true});
+  });
+  for(const mode of ['upgrade','password']){
+    app.post('/api/account/'+mode,auth,accountLimit,async(req,res)=>{
+      const body=req.body??{};
+      const creds=credentials({email:mode==='upgrade'?body.email:req.user.email,password:body.password});
+      if(mode==='password')await confirm(req);
+      await account.replace(req.user,req.token,creds,mode);
+      res.json(store.issue({...req.user,email:creds.email}));
+    });
+  }
   app.get('/api/matches',(req,res)=>res.json({matches:ids.map(id=>publicMatch(store.forMatch(id).state()))}));
   // Readers share one serialized score strip until the next ball. Results only change at the end of a chase.
   app.get('/api/schedule',(req,res)=>{
@@ -172,7 +218,7 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
       stream();
     });
     router.post('/predictions',auth,(req,res)=>res.status(201).json({prediction:store.predict(req.user.id,req.body ?? {})}));
-    router.get('/predictions',auth,(req,res)=>res.json({predictions:store.picks(req.user.id)}));
+    router.get('/predictions',auth,(req,res)=>res.json({predictions:store.picks(req.user.id),points:store.ownPoints(req.user.id)}));
     router.get('/leaderboard',(req,res)=>res.json({leaderboard:store.leaders(req.query.period==='week')}));
     router.get('/chat',(req,res)=>res.json({messages:store.messages()}));
     router.post('/chat',auth,chatLimit,async(req,res)=>{
@@ -180,6 +226,7 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
       const decision=await ai.moderate(text);
       check(decision!=='block',422,'Please keep the chat respectful.');
       check(decision==='allow',503,'Moderation is unavailable. Please try again shortly.');
+      store.account.validate(req.user,req.token);
       const message=store.chat(req.user.id,text,Date.now());
       hub.broadcast({type:'chat',matchId:store.id,...message});
       res.status(201).json({message});

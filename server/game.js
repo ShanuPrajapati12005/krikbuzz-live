@@ -35,7 +35,7 @@ export function nextState(s) {
     const {runs,wickets,overs,batters,bowlers,extras,overTotals,summary} = s;
     return newMatch(s.round,s.seq,{runs,wickets,overs,batters,bowlers,extras,overTotals,summary},s.lastResult,s.id);
   }
-  return newMatch(s.round+1,s.seq,null,{round:s.round,result:resultText(s)},s.id);
+  return newMatch(s.round+1,s.seq,null,{round:s.round,result:resultText(s),ts:s.endedAt},s.id);
 }
 
 // Simulate the remaining balls with the same distribution as the match engine.
@@ -104,6 +104,7 @@ export function play(before, outcome = randomDelivery(), now = Date.now()) {
   s.overs = overs(s.legalBalls);
   s.runRate = s.legalBalls ? +(6*s.runs/s.legalBalls).toFixed(2) : 0;
   s.finished = s.legalBalls === oversLimit*6 || s.wickets === 10 || !!(s.first && s.runs > s.first.runs);
+  if(s.finished&&s.innings===2)s.endedAt=now;
   const overEnd = (legal && ballNo===6) || s.finished;
   const ball = {
     tracking:tracking(outcome), firstChance:estimate(s),

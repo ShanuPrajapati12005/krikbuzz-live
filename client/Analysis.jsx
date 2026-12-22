@@ -128,7 +128,7 @@ function figures(balls,name){
   return {runs,balls:bat.length,fours:bat.filter(b=>b.runs===4).length,sixes:bat.filter(b=>b.runs===6).length,
     wickets:bowl.filter(b=>b.wicket).length,conceded:bowl.reduce((sum,b)=>sum+b.runs,0),bowled:bowl.filter(b=>b.legal).length};
 }
-export function Players({s,balls}){
+export function Players({s,balls,favourite}){
   const [code,setCode]=useState(s.team),[name,select]=useState(null),[record,save]=useState(null);
   useEffect(()=>{
     let active=true;
@@ -148,7 +148,7 @@ export function Players({s,balls}){
       <p className="note">{record===false?'Player history is unavailable.':record?'No completed matches yet.':'Loading history…'}</p>}
     </div>:teams[code].map((n,i)=>{
       const stats=figures(balls,n);
-      return <button key={n} className="team-member" onClick={()=>select(n)}><small>{i+1}</small><b>{n}</b><span>{stats.balls?stats.runs+' ('+stats.balls+')':stats.bowled?stats.wickets+'/'+stats.conceded:i>=6?'Bowler':'Batter'}</span><ChevronRight size={16}/></button>;
+      return <button key={n} className="team-member" onClick={()=>select(n)}><small>{i+1}</small><b>{n}{n===favourite&&<span aria-label="Favourite player"> ★</span>}</b><span>{stats.balls?stats.runs+' ('+stats.balls+')':stats.bowled?stats.wickets+'/'+stats.conceded:i>=6?'Bowler':'Batter'}</span><ChevronRight size={16}/></button>;
     })}
   </div>;
 }

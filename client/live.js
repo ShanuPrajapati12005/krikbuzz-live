@@ -13,6 +13,11 @@ export async function api(path, body) {
     signal:AbortSignal.timeout(/\/(ask|chat|catchup)$/.test(path)&&body?17000:9000),
   });
   const data=await res.json();
+  if(token!==localStorage.getItem('token') && /\/(auth|account|profile|predictions|admin|chat)\b/.test(path))throw new Error('Account changed.');
+  if(res.status===401&&token&&!/^\/api\/auth\/(login|signup|recover)$/.test(path)){
+    localStorage.removeItem('token');
+    window.dispatchEvent(new Event('session-expired'));
+  }
   if(!res.ok) {
     const error=new Error(data.error||'Something went wrong. Please retry.');
     error.status=res.status;

@@ -1,3 +1,4 @@
+import {accounts} from './account.js';
 import {fixtures} from './fixtures.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
@@ -28,6 +29,9 @@ export function openStore(path,readOnly=false) {
       hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('fan','admin')));
     CREATE TABLE IF NOT EXISTS sessions(
       digest TEXT PRIMARY KEY, uid INTEGER REFERENCES users, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS fan_settings(
+      uid INTEGER PRIMARY KEY REFERENCES users, prefs TEXT NOT NULL DEFAULT '{}', recovery TEXT);
+    CREATE INDEX IF NOT EXISTS user_sessions ON sessions(uid,expires);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, state TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS deliveries(
       match_id TEXT, seq INTEGER, round INTEGER NOT NULL, innings INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(match_id,seq));
@@ -67,6 +71,7 @@ export function openStore(path,readOnly=false) {
     `);
     db.exec('PRAGMA user_version=1');
   });
+  const account=accounts({sql,tx,check,passwordHash});
   const scopes=new Map();
   function scope(id) {
     // Pin the replay tail and its browser snapshot to one WAL read transaction.
@@ -132,7 +137,7 @@ export function openStore(path,readOnly=false) {
       });
     }
     function picks(uid) {
-      return sql('SELECT round, innings, over, bucket, points, actual FROM picks WHERE match_id=? AND uid=? ORDER BY round DESC,innings DESC,over DESC LIMIT 10').all(id,uid);
+      return sql('SELECT round, innings, over, bucket, points, actual, settled_at AS settledAt FROM picks WHERE match_id=? AND uid=? ORDER BY round DESC,innings DESC,over DESC LIMIT 10').all(id,uid);
     }
     function subscribe({endpoint,keys}){
       const row=sql('INSERT OR IGNORE INTO push_subscriptions VALUES (?,?,?)').run(endpoint,keys.auth,keys.p256dh);
@@ -150,10 +155,15 @@ export function openStore(path,readOnly=false) {
         .all(id,next.round,next.innings,next.over):[];
       return {next, votes:Object.fromEntries(buckets.map(bucket=>[bucket,picks.find(x=>x.bucket===bucket)?.votes??0]))};
     }
+    const standings=`SELECT users.id AS userId, name, sum(points) AS points, count(*) AS played, sum(points=10) AS correct
+        FROM picks JOIN users ON users.id=uid WHERE match_id=? AND points IS NOT NULL AND (?=0 OR settled_at>=?) GROUP BY uid`;
+    const order='points DESC, correct DESC, userId ASC';
     function leaders(weekly=false) {
-      return sql(`SELECT users.id AS userId, name, sum(points) AS points, count(*) AS played, sum(points=10) AS correct
-        FROM picks JOIN users ON users.id=uid WHERE match_id=? AND points IS NOT NULL AND (?=0 OR settled_at>=?) GROUP BY uid
-        ORDER BY points DESC, correct DESC, uid ASC LIMIT 100`).all(id,Number(weekly),Date.now()-7*86400000).map((r,i)=>({...r,rank:i+1}));
+      return sql(standings+' ORDER BY '+order+' LIMIT 100').all(id,Number(weekly),Date.now()-7*86400000).map((r,i)=>({...r,rank:i+1}));
+    }
+    function standing(uid,weekly=false){
+      return sql(`SELECT * FROM (SELECT *,row_number() OVER (ORDER BY ${order}) AS rank FROM (${standings})) WHERE userId=?`)
+        .get(id,Number(weekly),Date.now()-7*86400000,uid)??null;
     }
     function chat(uid,text,ts) {
       sql('INSERT INTO messages(match_id,uid,text,ts) VALUES (?,?,?,?)').run(id,uid,text,ts);
@@ -167,7 +177,7 @@ export function openStore(path,readOnly=false) {
       let streak=0,best=0;
       for(const row of rows){streak=row.points===10?streak+1:0;best=Math.max(streak,best);}
       const miss=rows.findIndex(p=>p.points!==10);
-      return {played:rows.length,exact:rows.filter(p=>p.points===10).length,points:rows.reduce((n,p)=>n+p.points,0),
+      return {rank:standing(uid)?.rank??null,week:standing(uid,true),recent:picks(uid),played:rows.length,exact:rows.filter(p=>p.points===10).length,points:rows.reduce((n,p)=>n+p.points,0),
         streak:miss===-1?rows.length:miss,best};
     }
     function support(s=state()){
@@ -214,7 +224,7 @@ export function openStore(path,readOnly=false) {
     async function login(email,password) {
       const record = userByEmail(email);
       const hash = await passwordHash(password,record?.salt ?? 'missing-account');
-      check(record && timingSafeEqual(hash,Buffer.from(record.hash,'hex')),401,'Incorrect email or password.');
+      check(record && record.hash===userByEmail(email)?.hash && timingSafeEqual(hash,Buffer.from(record.hash,'hex')),401,'Incorrect email or password.');
       const {id,name,role}=record;
       return {id,name,email,role};
     }
@@ -228,7 +238,8 @@ export function openStore(path,readOnly=false) {
       return sql('SELECT id,email,name,role FROM sessions JOIN users ON users.id=uid WHERE digest=? AND expires>?').get(tokenHash(token),Date.now());
     }
     function logout(token) { sql('DELETE FROM sessions WHERE digest=?').run(tokenHash(token)); }
-    return {id,forMatch:key=>scopes.get(key),completed,archive,profile,respond,support,hide,state,replayPage,subscribe,forget,subscriptions,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
+    function ownPoints(uid){return sql('SELECT COALESCE(SUM(points),0) AS total FROM picks WHERE match_id=? AND uid=?').get(id,uid).total;}
+    return {id,account,ownPoints,forMatch:key=>scopes.get(key),completed,archive,profile,respond,support,hide,state,replayPage,subscribe,forget,subscriptions,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
       register,login,issue,session,logout,userByEmail,close:()=>db.close()};
   }
   for(const id of Object.keys(fixtures))scopes.set(id,scope(id));

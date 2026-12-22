@@ -1,37 +1,40 @@
 import {setWicketAlerts} from './alerts.js';
 import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {CalendarDays,ChartNoAxesCombined,ChevronDown,Menu,NotepadText,RotateCcw,TableProperties,UsersRound,ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,LogOut,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
+import {CalendarDays,ChartNoAxesCombined,ChevronDown,Menu,NotepadText,RotateCcw,TableProperties,UsersRound,ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
 import {Hero,Feed,Catchup,CompactScore,RecentOvers,matchViews} from './Match.jsx';
 import {Admin} from './Admin.jsx';
 import {History,OnField} from './MatchPulse.jsx';
 import {api,base,useLive,matchId} from './live.js';
 import '@fontsource/anton/latin-400.css';
 import {fixtures,teamName} from '../server/fixtures.js';
-import {MatchStrip,Matches,Profile,Crowd,useSchedule} from './League.jsx';
+import {MatchStrip,Matches,Crowd,useSchedule} from './League.jsx';
 import './styles.css';
 import './league.css';
+import {Account,Avatar,Password,useInbox} from './Account.jsx';
+import {useAccount} from './session.js';
+import './account.css';
 
 const sectionIcons={Commentary:NotepadText,Scorecard:TableProperties,Insights:ChartNoAxesCombined,Players:UsersRound};
 const picks=['0-5','6-10','11+'];
 const overKey=m=>m&&[m.round,m.innings,m.over].join('-');
-function Predict({s,user,open,live,board}){
+function Predict({s,user,open,live,history,setHistory}){
   const m=s.nextOver, key=overKey(m);
-  const [pick,choose]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[history,setHistory]=useState([]);
+  const [pick,choose]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[points,setPoints]=useState(0);
   const selected=pick?.key===key?pick.bucket:null;
   const mine=history.find(p=>overKey(p)===key);
   const last=history.find(p=>p.points!==null);
-  const points=board.find(row=>row.userId===user?.id)?.points||0;
+
   const revision=useRef(0);
   useEffect(()=>{
     const request=++revision.current;
     setError('');
-    if (!user){setHistory([]);return;}
+    if (!user){setPoints(0);return;}
     api(base+'/predictions').then(r=>{
-      if(request===revision.current)setHistory(r.predictions);
+      if(request===revision.current){setHistory(r.predictions);setPoints(r.points);}
     }).catch(e=>{if(request===revision.current)setError(e.message);});
     return ()=>{revision.current++;};
-  },[key,user,s.overTotals.length,live]);
+  },[key,user?.id,s.overTotals.length,live]);
   async function lock(){
     if(!user){open('signin');return;}
     if(!selected||!m){setError('Choose a run range first.');return;}
@@ -143,7 +146,7 @@ function demoFan(){
   return {name:'Fan '+id.slice(0,5).toUpperCase(),email:id+'@demo.test',password:randomId()};
 }
 function Auth({onUser,close}){
-  const [signup,setMode]=useState(false),[busy,setBusy]=useState(''),[error,fail]=useState('');
+  const [signup,setMode]=useState(false),[recover,reset]=useState(false),[notice,tell]=useState(''),[busy,setBusy]=useState(''),[error,fail]=useState('');
   const active=useRef(true);
   useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
   async function authenticate(action,body){
@@ -151,26 +154,31 @@ function Auth({onUser,close}){
     setBusy(action);fail('');
     try{
       if(action==='demo')body=demoFan();
-      const {token,user}=await api('/api/auth/'+(action==='login'?'login':'signup'),body);
+      if(action==='recover'){
+        await api('/api/auth/recover',body);
+        reset(false);tell('Password reset. Sign in with your new password.');return;
+      }
+      const result=await api('/api/auth/'+(action==='login'?'login':'signup'),body);
       if(!active.current)return;
-      localStorage.setItem('token',token);
-      onUser(user);close();
+      onUser(result);close();
     }catch(e){fail(e.message);}finally{setBusy('');}
   }
   function submit(e){
     e.preventDefault();
-    authenticate(signup?'signup':'login',Object.fromEntries(new FormData(e.currentTarget)));
+    authenticate(recover?'recover':signup?'signup':'login',Object.fromEntries(new FormData(e.currentTarget)));
   }
-  return <><h2><UserRound/>{signup?'Create fan account':'Sign in to Krikbuzz'}</h2><p>Lock predictions, earn points and chat with fans.</p>
-    <form className="auth" onSubmit={submit}>
+  return <><h2><UserRound/>{recover?'Reset password':signup?'Create fan account':'Sign in to Krikbuzz'}</h2><p role="status">{recover?'Use the single-use recovery code saved from Account → Security.':notice||'Lock predictions, earn points and chat with fans.'}</p>
+    <form className="auth" key={recover?"reset":signup?"signup":"login"} onSubmit={submit}>
       {signup&&<label>Display name<input required name="name" autoComplete="nickname" maxLength={40}/></label>}
       <label>Email<input required type="email" name="email" spellCheck={false} autoComplete="email" maxLength={254}/></label>
-      <label>Password<input required type="password" name="password" minLength={8} maxLength={128} placeholder="At least 8 characters" autoComplete={signup?'new-password':'current-password'}/></label>
+      {recover&&<label>Recovery code<input required name="code" autoComplete="off" maxLength={64}/></label>}
+      <Password label={recover?'New password':'Password'} fresh={signup||recover}/>
+      {!signup&&!recover&&<button type="button" className="textbtn forgot" onClick={()=>{reset(true);fail('');}}>Forgot password?</button>}
       {error&&<p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={!!busy}>{busy&&busy!=='demo'?'Please wait…':signup?'Create account':'Sign in'}<ArrowRight size={17}/></button>
+      <button className="primary" disabled={!!busy}>{busy&&busy!=='demo'?'Please wait…':recover?'Reset password':signup?'Create account':'Sign in'}<ArrowRight size={17}/></button>
     </form>
-    <button className="more" disabled={!!busy} onClick={()=>{setMode(!signup);fail('');}}>{signup?'Already a fan? Sign in':'New here? Create an account'}</button>
-    {!signup&&<div className="demo-fan">
+    <button className="more" disabled={!!busy} onClick={()=>{if(recover)reset(false);else setMode(!signup);fail('');tell('');}}>{recover?'Back to sign in':signup?'Already a fan? Sign in':'New here? Create an account'}</button>
+    {!signup&&!recover&&<div className="demo-fan">
       <button disabled={!!busy} onClick={()=>authenticate('demo')} aria-describedby="demo-note">{busy==='demo'?'Joining…':'Try as a demo fan'}</button>
       <small id="demo-note">No email needed. Access ends when you sign out.</small>
     </div>}</>;
@@ -206,17 +214,22 @@ function App(){
   const {data,status,caught}=useLive();
   const schedule=useSchedule(status==='Live');
   const [recovery,hold]=useState(null);
-  const [modal,open]=useState(''),[user,setUser]=useState(null),[mode,setMode]=useState('ask'),[alerts,setAlerts]=useState(['on','push'].includes(localStorage.getItem('alerts'))),[notice,tell]=useState('');
+  const [modal,open]=useState(''),[mode,setMode]=useState('ask'),[alerts,setAlerts]=useState(['on','push'].includes(localStorage.getItem('alerts'))),[notice,tell]=useState('');
   const close=()=>open('');
   const [page,setPage]=useState('match'),[away,setAway]=useState(false);
   const [view,setView]=useState('Commentary');
-  const [dark,setDark]=useState(()=>localStorage.getItem('theme')==='dark');
-  useEffect(()=>{
-    const theme=dark?'dark':'light';
-    document.documentElement.dataset.theme=theme;
-    document.querySelector('meta[name=theme-color]').content=dark?'#0c1322':'#f3f5f9';
-    localStorage.setItem('theme',theme);
-  },[dark]);
+  const session=useAccount(status,close,tell);
+  const {user,settings,dark,signOut}=session;
+  const [history,setHistory]=useState([]);
+  // Keep a guest's selection through sign-up. Destroy all private state on exit or user switch.
+  const [lastUser,remember]=useState(null),[epoch,reset]=useState(0);
+  if(lastUser!==(user?.id??null)){
+    if(lastUser){reset(epoch+1);setHistory([]);}
+    remember(user?.id??null);
+  }
+  const inbox=useInbox(data,history,user,settings.events);
+  const prefer=values=>session.save(values).catch(e=>tell(e.message));
+  const toggleTheme=()=>prefer({theme:dark?'light':'dark'});
   const ready=!!data;
   useEffect(()=>{
     if(!ready)return;
@@ -226,25 +239,7 @@ function App(){
     observer.observe(document.querySelector('.hero'));
     return ()=>observer.disconnect();
   },[ready]);
-  useEffect(()=>{
-    const token=localStorage.getItem('token');
-    if(!token||status!=='Live')return;
-    let active=true;
-    api('/api/auth/me').then(r=>{
-      if(active&&localStorage.getItem('token')===token)setUser(r.user);
-    }).catch(error=>{
-      if(active&&error.status===401&&localStorage.getItem('token')===token){
-        localStorage.removeItem('token');
-        setUser(null);
-        tell('Session expired. Sign in again to predict or chat.');
-      }
-    });
-    return ()=>{active=false;};
-  },[status]);
   useEffect(()=>{const t=setTimeout(()=>tell(''),5000);return ()=>clearTimeout(t);},[notice]);
-  async function signOut(){
-    try{await api('/api/auth/logout',{});}catch{}localStorage.removeItem('token');setUser(null);close();
-  }
   const [alertsBusy,pendingAlerts]=useState(false);
   async function toggleAlerts(){
     pendingAlerts(true);
@@ -279,7 +274,7 @@ function App(){
   }
   const live=status==='Live';
   const themeName=dark?'Light mode':'Dark mode';
-  const themeButton=<button className="icon" title={themeName} aria-label={themeName} onClick={()=>setDark(v=>!v)}>{dark?<Sun/>:<Moon/>}</button>;
+  const themeButton=<button className="icon" title={themeName} aria-label={themeName} onClick={toggleTheme}>{dark?<Sun/>:<Moon/>}</button>;
   const alertsButton=matchId==='demo'&&<button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>;
   const mobileNav=[['match','Match',Radio],['predict','Predict',Target],['ask','Ask',MessageCircleQuestion],['chat','Chat',MessagesSquare]];
   return <>
@@ -295,8 +290,9 @@ function App(){
         <button className="mobile matches-link" aria-haspopup="dialog" onClick={()=>open('matches')} disabled={!data}>Matches<ChevronDown size={16}/></button>
         <button className="icon mobile standings" aria-label="Leaderboard" onClick={()=>open('leaders')}><Trophy/></button>
         <div className="preferences">{themeButton}{alertsButton}</div>
-        <button title={user?.role==='admin'?'Admin panel':undefined} className="login" onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.role==='admin'?'Admin panel':user?.name||'Sign in'}</span>
-          {user&&<b aria-hidden="true">{user.name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()}</b>}</button>
+        <button title={user?.role==='admin'?'Admin panel':undefined} className="login" aria-label={user?.role==='fan'?'Account settings for '+user.name:undefined} onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.role==='admin'?'Admin panel':user?.name||'Sign in'}</span>
+          {user&&<Avatar name={user.name} avatar={settings.avatar}/>}
+          {!!inbox.unread&&user?.role==='fan'&&<i className="unread-dot" aria-label="Unread match updates"/>}</button>
       </div>
     </div></header>
     {!data?<main className="wrap loading" id="match-content" tabIndex={-1} role="status"><Radio/>{status==='Connecting'?'Connecting to the match…':status==='Offline'?'You’re offline. The score will load when you reconnect.':'Trying to reconnect to the match…'}</main>:
@@ -320,12 +316,12 @@ function App(){
           <OnField s={data.match}/>
         </div>
         <div className="left">
-          <Feed data={data} open={open} view={view} onView={name=>{setView(name);setPage(name==='Commentary'?'match':'details');}}/>
+          <Feed lang={settings.language} setLang={language=>prefer({language})} favourite={settings.player} data={data} open={open} view={view} onView={name=>{setView(name);setPage(name==='Commentary'?'match':'details');}}/>
         </div>
         <aside aria-label="Participate">
-          <Predict s={data.match} user={user} board={data.leaderboard} open={open} live={live}/>
+          <Predict key={epoch} s={data.match} user={user} history={history} setHistory={setHistory} open={open} live={live}/>
           {page==='predict'&&data.match.nextOver?.innings===data.match.innings&&<RecentOvers s={data.match}/>}
-          <Talk data={data} user={user} open={open} mode={mode} visible={page==='ask'||page==='chat'} setMode={switchTalk} live={live}/>
+          <Talk key={user?.id??"guest"} data={data} user={user} open={open} mode={mode} visible={page==='ask'||page==='chat'} setMode={switchTalk} live={live}/>
           <button className="boardlink card" onClick={()=>open('leaders')}><Trophy size={18}/>Leaderboard<ChevronRight size={17}/></button>
         </aside>
       </main>
@@ -347,16 +343,16 @@ function App(){
         <button onClick={()=>open('catch')}><RotateCcw/>Catch up<ChevronRight/></button>
         <button onClick={()=>open('rules')}><Target/>Prediction rules<ChevronRight/></button>
         <button onClick={()=>open(user?'account':'signin')}><UserRound/>{user?.role==='admin'?'Admin panel':user?'My profile':'Sign in'}<ChevronRight/></button>
-        <button className="menu-theme" onClick={()=>setDark(v=>!v)}>{dark?<Sun/>:<Moon/>}{themeName}</button>
+        <button className="menu-theme" onClick={toggleTheme}>{dark?<Sun/>:<Moon/>}{themeName}</button>
         {matchId==='demo'&&<button aria-pressed={alerts} disabled={alertsBusy} onClick={()=>{close();toggleAlerts();}}>
           {alerts?<BellRing/>:<Bell/>}Wicket alerts<small>{alerts?'On':'Off'}</small>
         </button>}
       </div>}
-      {modal==='matches'&&data&&<Matches schedule={schedule} s={data.match} close={close}/>}
+      {modal==='matches'&&data&&<Matches favourite={settings.team} schedule={schedule} s={data.match} close={close}/>}
       {modal==='missed'&&data&&<Catchup balls={recovery.review} lastResult={data.match.lastResult} recovered={recovery}/>}
-      {modal==='signin'&&<Auth onUser={setUser} close={close}/>}
+      {modal==='signin'&&<Auth onUser={session.accept} close={close}/>}
       {modal==='account'&&user?.role==='admin'&&<Admin data={data} live={live} signOut={signOut}/>}
-      {modal==='account'&&user?.role==='fan'&&<><h2><UserRound/>{user.name}</h2><p>{/^[a-f0-9]{32}@demo\.test$/.test(user.email)?'Demo fan · Signing out ends access to this profile.':user.email+' · '+user.role}</p><Profile seq={data?.match.overTotals.length}/><button className="primary" onClick={signOut}><LogOut size={17}/>Sign out</button></>}
+      {modal==='account'&&user?.role==='fan'&&<Account key={user.id} session={session} data={data} inbox={inbox}/>}
       {modal==='leaders'&&<Board rows={data?.leaderboard||[]} user={user}/>}
       {modal==='catch'&&<Catchup balls={data.balls} lastResult={data.match.lastResult}/>}
       {modal==='rules'&&<><h2><Target/>How to play</h2><p>Choose how many runs the batting team will score in the next over. Extras count. Sign in and lock your pick before the first delivery, even if it’s a wide.</p><p>Earn 10 points for the right range, 3 for the neighbouring range, or 0 otherwise. A pick for an unplayed over is cancelled.</p><button className="primary" onClick={close}>Got it</button></>}

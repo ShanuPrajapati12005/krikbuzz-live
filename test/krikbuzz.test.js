@@ -381,3 +381,65 @@ test('legacy demo log imports exactly once without changing its cursor',t=>{
     store.close();
   }
 });
+
+test('private settings, credential rotation, single use recovery and sign out everywhere',async t=>{
+  const {api}=await setup(t);
+  const {token,user}=await api('auth/signup',fan,null,201);
+  const second=await api('auth/login',fan);
+  const post=(route,body,status)=>api('account/'+route,body,token,status);
+  await api('account/preferences',{name:'X'},null,401);
+  await post('preferences',{team:'XX'},400);
+  const prefs=await post('preferences',{avatar:'cup',name:'New name',language:'mix',team:'IND',events:[],role:'admin'});
+  assert.equal(prefs.user.role,'fan');
+  assert.equal(prefs.user.name,'New name');
+  assert.equal(prefs.settings.team,'IND');
+  assert.equal(prefs.sessions.length,2);
+  assert.ok(!JSON.stringify(prefs).includes('digest'));
+  await post('sessions',{scope:'others'});
+  await api('auth/me',null,second.token,401);
+  const currentPassword=fan.password;
+  await post('password',{currentPassword:'wrong-test',password:randomUUID()},400);
+  const password=randomUUID();
+  const updated=await post('password',{currentPassword,password});
+  await api('auth/me',null,token,401);
+  await api('auth/login',fan,null,401);
+  const {code}=await api('account/recovery',{currentPassword:password},updated.token);
+  const status=await api('auth/me',null,updated.token);
+  assert.ok(status.settings.hasRecovery&&!JSON.stringify(status).includes(code));
+  const reset={email:fan.email,password:randomUUID(),code};
+  await api('auth/recover',reset);
+  await api('auth/recover',reset,null,400);
+  await api('auth/me',null,updated.token,401);
+  const restored=await api('auth/login',reset);
+  assert.equal(restored.user.id,user.id);
+  assert.equal((await api('auth/me',null,restored.token)).settings.language,'mix');
+  await api('account/sessions',{scope:'all'},restored.token);
+  await api('auth/me',null,restored.token,401);
+});
+
+test('saving a demo account retains picks and cannot overwrite a permanent account',async t=>{
+  const {api}=await setup(t);
+  const demo=await api('auth/signup',{...fan,email:'a'.repeat(32)+'@demo.test'},null,201);
+  await api(match+'predictions',{innings:1,over:1,bucket:'6-10'},demo.token,201);
+  const saved=await api('account/upgrade',fan,demo.token);
+  assert.equal(saved.user.id,demo.user.id);
+  assert.equal((await api(match+'predictions',null,saved.token)).predictions[0].bucket,'6-10');
+  await api('account/upgrade',{...fan,email:'another@example.test'},saved.token,400);
+  await api('auth/me',null,demo.token,401);
+});
+
+test('a fan below the top 100 keeps their own points and weekly rank',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'kb-standings-'));
+  const path=join(dir,'test.db'),store=openStore(path),seed=new DatabaseSync(path);
+  t.after(()=>{seed.close();store.close();rmSync(dir,{recursive:true,force:true});});
+  const insert=seed.prepare("INSERT INTO users VALUES (?, 'Fan', ?, 'fixture', 'fixture', 'fan')");
+  for(let uid=1;uid<=101;uid++){
+    insert.run(uid,uid+'@example.test');
+    store.predict(uid,{innings:1,over:1,bucket:uid===101?'6-10':'0-5'});
+  }
+  for(let i=0;i<6;i++)store.deliver(0,Date.now());
+  assert.equal(store.leaders().length,100);
+  assert.equal(store.ownPoints(101),3);
+  assert.equal(store.profile(101).rank,101);
+  assert.equal(store.profile(101).week.rank,101);
+});

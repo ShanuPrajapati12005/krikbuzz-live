@@ -40,7 +40,7 @@ export function MatchStrip({schedule,s,open}){
 function result(r){
   return resultText({...r.second,team:fixtures[r.id][1],opponent:fixtures[r.id][0],first:r.first});
 }
-export function Matches({schedule,s,close}){
+export function Matches({schedule,s,close,favourite}){
   const [page,select]=useState('Live'),[picked,choose]=useState(null),[archive,save]=useState(null);
   useEffect(()=>{
     if(!picked)return;
@@ -68,11 +68,11 @@ export function Matches({schedule,s,close}){
         {fixtures[r.id].map((code,i)=>{const team=i?r.second:r.first;return <span key={code}><Flag code={code}/>{teamName[code]}<b>{team.runs}/{team.wickets} ({team.overs})</b></span>;})}
         <strong>{result(r)}<ChevronRight size={16}/></strong>
       </button>)}
-    </>:schedule.live.map(other=>{
+    </>:[...schedule.live].sort((a,b)=>Number(fixtures[b.id].includes(favourite))-Number(fixtures[a.id].includes(favourite))).map(other=>{
       const m=other.id===s.id?s:other;
       const live=page==='Live';
       return <a key={m.id} className="fixture" href={link(m.id)} onClick={e=>{if(s.id===m.id){e.preventDefault();close();}}}>
-        <small>{live?'Live':'Up next'} · Match {m.round+(live?0:1)}</small>
+        <small>{fixtures[m.id].includes(favourite)&&'★ '}{live?'Live':'Up next'} · Match {m.round+(live?0:1)}</small>
         {fixtures[m.id].map(code=><span key={code}><Flag code={code}/>{teamName[code]}
           {live&&<b>{code===m.team?m.runs+'/'+m.wickets+' ('+m.overs+')':m.first?m.first.runs+'/'+m.first.wickets:m.target?(m.target-1)+' runs':'Yet to bat'}</b>}
         </span>)}
@@ -112,7 +112,9 @@ export function Profile({seq}){
   if(!stats)return <p>{stats===false?'Profile unavailable.':'Loading picks…'}</p>;
   const awards=[stats.exact>=1&&'First exact pick',stats.best>=3&&'Three in a row',stats.played>=10&&'Ten overs played',stats.points>=100&&'Century club'].filter(Boolean);
   return <section><h3>{fixtures[matchId].join(' vs ')} · My predictions</h3>
+    <p className="standing">Rank {stats.rank?'#'+stats.rank:'–'} · {stats.played?Math.round(stats.exact*100/stats.played)+'% exact':'No picks scored'}<br/>Last 7 days · {stats.week?'#'+stats.week.rank+' · '+stats.week.points+' pts':'No picks scored'}</p>
     <div className="numbers">{[['Points',stats.points],['Exact',stats.exact+'/'+stats.played],['Streak',stats.streak],['Best',stats.best]].map(([label,v])=><div key={label}><small>{label}</small><b>{v}</b></div>)}</div>
+    {!!stats.recent.length&&<details className="record"><summary>Recent picks</summary>{stats.recent.map(p=><div key={[p.round,p.innings,p.over].join('-')}><span>#{p.round} · {fixtures[matchId][p.innings-1]} {p.over}</span><span>{p.bucket} → {p.actual??'…'}</span><b>{p.points===null?'Locked':'+'+p.points+' pts'}</b></div>)}</details>}
     {awards.length?awards.map(title=><div className="award" key={title}><Award size={17}/>{title}</div>):<p>Get an exact pick to unlock your first badge.</p>}
   </section>;
 }

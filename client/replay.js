@@ -50,6 +50,10 @@ export function reduceLive(state, message) {
     };
   }
   if(message.type==='support'&&message.support.seq===state.match.seq)return {...state,support:message.support};
+  if(message.type==='identity'){
+    const update=row=>row.userId===message.userId?{...row,name:message.name}:row;
+    return {...state,chat:state.chat.map(update),leaderboard:state.leaderboard.map(update)};
+  }
   if(message.type==='removed')return {...state,chat:state.chat.filter(c=>c.id!==message.id)};
   if(message.type==='chat') {
     if(state.chat.some(c=>c.id===message.id))return state;
