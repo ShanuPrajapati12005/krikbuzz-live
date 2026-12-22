@@ -7,7 +7,8 @@ import {randomUUID} from 'node:crypto';
 import {mkdir} from 'node:fs/promises';
 import {createApp} from '../server/app.js';
 
-const app=await createApp({interval:0});
+const admin={email:'desk@example.test',password:randomUUID()};
+const app=await createApp({interval:0,admin});
 app.server.listen(0,'127.0.0.1');
 await once(app.server,'listening');
 let browser;
@@ -21,6 +22,20 @@ try{
   const find=selector=>page.locator(selector);
   const click=selector=>find(selector).click();
   const nav=name=>find('.bottom').getByRole('button',{name,exact:true}).click();
+  async function checkFocus(){
+    for(const input of await find('.auth input').all()){
+      const box=await input.boundingBox();
+      await input.click();
+      const style=await input.evaluate(el=>{
+        const css=getComputedStyle(el);
+        return [css.outlineStyle,css.borderColor,css.boxShadow];
+      });
+      assert.equal(style[0],'none');
+      assert.match(style[2],/inset/);
+      assert(style[2].includes(style[1]));
+      assert.deepEqual(await input.boundingBox(),box);
+    }
+  }
   const ready=()=>page.waitForFunction(()=>document.querySelector('.live')?.textContent==='Live');
   async function inspect(name,audit=false){
     const width=page.viewportSize().width;
@@ -96,6 +111,8 @@ try{
   await inspect('prediction',true);
   await click('.predict .primary');
   await click('dialog .more');
+  await checkFocus();
+  await inspect('signup-focus',true);
   await find('[name=name]').fill('Match fan');
   await find('[name=email]').fill('fan@example.test');
   const password=randomUUID();
@@ -160,6 +177,7 @@ try{
   };
   await signOut();
   await click('.login');
+  await checkFocus();
   await inspect('sign-in',true);
   await page.getByRole('button',{name:'Try as a demo fan'}).click();
   await find('dialog').waitFor({state:'detached'});
@@ -183,6 +201,21 @@ try{
   await click('dialog .primary');
   await find('.login').getByText('Match fan').waitFor();
   await find('.predict .primary:enabled').waitFor();
+  await signOut();
+  await click('.login');
+  await find('[name=email]').fill(admin.email);
+  await find('[name=password]').fill(admin.password);
+  await click('dialog .primary');
+  await find('.login').getByText('Admin panel').waitFor();
+  await click('.login');
+  await find('.votes').waitFor();
+  const n=app.store.state().seq;
+  await page.getByRole('button',{name:'Simulate one ball'}).click();
+  await find('.desk').getByText('Sent ball #'+(n+1),{exact:false}).waitFor();
+  assert.equal(app.store.state().seq,n+1);
+  await inspect('admin',true);
+  await page.setViewportSize({width:320,height:650});
+  await inspect('admin-small');
   assert.deepEqual(errors,[]);
   assert.deepEqual(violations,[]);
   console.log('Browser checks passed.');

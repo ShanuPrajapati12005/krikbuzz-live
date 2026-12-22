@@ -74,10 +74,18 @@ test('health, signup, password verification, forced fan, admin-only simulation, 
   assert.equal(user.role,'fan');
   await api('auth/login',{...fan,password:'wrong-password'},null,401);
   await api('auth/signup',fan,null,409);
+  await api(match+'admin',null,null,401);
+  await api(match+'admin',null,token,403);
   await api(match+'simulate',{},null,401);
   await api(match+'simulate',{},token,403);
   const login=await api('auth/login',admin);
+  await api(match+'predictions',{innings:1,over:1,bucket:'6-10'},token,201);
+  const panel=await api(match+'admin',null,login.token);
+  assert.deepEqual(panel.votes,{'0-5':0,'6-10':1,'11+':0});
+  assert.equal(panel.next.over,1);
+  assert(!JSON.stringify(panel).includes(fan.email));
   assert.equal((await api(match+'simulate',{},login.token)).ball.seq,1);
+  assert.equal((await api(match+'admin',null,login.token)).next.over,2);
   await api('auth/logout',{},token);
   await api('auth/me',null,token,401);
   await api('matches/other/balls',null,null,404);

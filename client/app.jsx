@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,LogOut,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
 import {Hero,Feed,Catchup,CompactScore,RecentOvers} from './Match.jsx';
+import {Admin} from './Admin.jsx';
 import {History,OnField} from './MatchPulse.jsx';
 import {api,base,useLive} from './live.js';
 import '@fontsource/anton/latin-400.css';
@@ -264,7 +265,7 @@ function App(){
         <button className="icon mobile" aria-label="Leaderboard" onClick={()=>open('leaders')}><Trophy/></button>
         <button className="icon" title={dark?'Light mode':'Dark mode'} aria-label={dark?'Light mode':'Dark mode'} onClick={()=>setDark(v=>!v)}>{dark?<Sun/>:<Moon/>}</button>
         <button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>
-        <button className="login" onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.name||'Sign in'}</span>
+        <button title={user?.role==='admin'?'Admin panel':undefined} className="login" onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.role==='admin'?'Admin panel':user?.name||'Sign in'}</span>
           {user&&<b aria-hidden="true">{user.name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()}</b>}</button>
       </div>
     </div></header>
@@ -298,9 +299,10 @@ function App(){
       <b>Back in sync · {caught.count} {caught.count===1?'delivery':'deliveries'} recovered</b>
       <div>{caught.teams.join(' & ')} · {caught.runs} runs · {caught.wickets} wickets · {caught.boundaries} boundaries</div>
     </>}</div>}
-    {modal&&<Modal close={close} title={({signin:'Fan sign in',account:'Account',leaders:'Leaderboard',catch:'Catch up',rules:'How to play'})[modal]}>
+    {modal&&<Modal close={close} title={({signin:'Fan sign in',account:user?.role==='admin'?'Admin panel':'Account',leaders:'Leaderboard',catch:'Catch up',rules:'How to play'})[modal]}>
       {modal==='signin'&&<Auth onUser={setUser} close={close}/>}
-      {modal==='account'&&user&&<><h2><UserRound/>{user.name}</h2><p>{/^[a-f0-9]{32}@demo\.test$/.test(user.email)?'Demo fan · Signing out ends access to this profile.':user.email+' · '+user.role}</p>{user.role==='admin'&&<button className="more" onClick={()=>api(base+'/simulate',{}).then(()=>tell('Delivery added')).catch(e=>tell(e.message))}>Simulate one ball</button>}<button className="primary" onClick={signOut}><LogOut size={17}/>Sign out</button></>}
+      {modal==='account'&&user?.role==='admin'&&<Admin data={data} live={live} signOut={signOut}/>}
+      {modal==='account'&&user?.role==='fan'&&<><h2><UserRound/>{user.name}</h2><p>{/^[a-f0-9]{32}@demo\.test$/.test(user.email)?'Demo fan · Signing out ends access to this profile.':user.email+' · '+user.role}</p><button className="primary" onClick={signOut}><LogOut size={17}/>Sign out</button></>}
       {modal==='leaders'&&<Board rows={data?.leaderboard||[]} user={user}/>}
       {modal==='catch'&&<Catchup balls={data.balls} lastResult={data.match.lastResult}/>}
       {modal==='rules'&&<><h2><Target/>How to play</h2><p>Choose how many runs the batting team will score in the next over. Extras count. Sign in and lock your pick before the first delivery, even if it’s a wide.</p><p>Earn 10 points for the right range, 3 for the neighbouring range, or 0 otherwise. A pick for an unplayed over is cancelled.</p><button className="primary" onClick={close}>Got it</button></>}

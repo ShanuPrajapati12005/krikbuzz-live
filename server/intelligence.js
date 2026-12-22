@@ -7,7 +7,7 @@ const calls = {
 };
 export function makeAI({ key, model = 'gemini-3.1-flash-lite', request = fetch, timeout = 4500 } = {}) {
   let cooldown = 0, inFlight = 0, errors = 0, successes = 0;
-  const pausedUntil = new Map();
+  const pausedUntil = new Map(), failed = new Set();
   async function choose(task, input, options) {
     if (!key || Date.now() < Math.max(cooldown, pausedUntil.get(task)||0) || inFlight >= 12) return null;
     inFlight++;
@@ -29,14 +29,14 @@ export function makeAI({ key, model = 'gemini-3.1-flash-lite', request = fetch, 
       const data = await res.json();
       const value = JSON.parse(data.candidates[0].content.parts.filter(p=>!p.thought).at(-1).text);
       if (!options.includes(value)) throw Error('invalid model selection');
-      successes++;
+      successes++;failed.delete(task);
       return value;
-    } catch { errors++; return null; }
+    } catch { errors++;failed.add(task);return null; }
     finally { inFlight--; }
   }
   return {
     enabled:!!key, choose,
-    status:()=>({configured:!!key,model:key?model:null,successes,errors}),
+    status:()=>({configured:!!key,model:key?model:null,successes,errors,lastError:failed.size>0,failedTasks:[...failed]}),
     async moderate(text) {
       if (abusive(text)) return 'block';
       if (!key) return 'allow';

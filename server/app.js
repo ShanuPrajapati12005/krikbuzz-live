@@ -154,8 +154,14 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
     const s=store.state();
     res.json(await ai.ask(input(req.body?.question,300),s,store.inningsBalls(s.round,s.innings)));
   });
-  router.post('/simulate',auth,throttle(8,10000),(req,res)=>{
-    check(req.user.role==='admin',403,'Only the match admin can simulate deliveries.');
+  function requireAdmin(req,res,next) {
+    check(req.user.role==='admin',403,'Only the match admin has access.');
+    next();
+  }
+  router.get('/admin',auth,requireAdmin,(req,res)=>{
+    res.json({watching:hub.count(),interval,ai:ai.status(),...store.participation()});
+  });
+  router.post('/simulate',auth,requireAdmin,throttle(8,10000),(req,res)=>{
     res.json({ball:tick()});
   });
   app.use(express.static('dist',{maxAge:0}));

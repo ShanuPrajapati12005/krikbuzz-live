@@ -106,6 +106,12 @@ export function openStore(path) {
   function picks(uid) {
     return sql('SELECT round, innings, over, bucket, points, actual FROM predictions WHERE uid=? ORDER BY round DESC,innings DESC,over DESC LIMIT 10').all(uid);
   }
+  function participation() {
+    const next=market(state());
+    const picks=next?sql('SELECT bucket,COUNT(*) AS votes FROM predictions WHERE round=? AND innings=? AND over=? GROUP BY bucket')
+      .all(next.round,next.innings,next.over):[];
+    return {next, votes:Object.fromEntries(buckets.map(bucket=>[bucket,picks.find(x=>x.bucket===bucket)?.votes??0]))};
+  }
   function leaders() {
     return sql(`SELECT users.id AS userId, name, sum(points) AS points, count(*) AS played, sum(points=10) AS correct
       FROM predictions JOIN users ON users.id=uid WHERE points IS NOT NULL GROUP BY uid
@@ -143,6 +149,6 @@ export function openStore(path) {
     return sql('SELECT id,email,name,role FROM sessions JOIN users ON users.id=uid WHERE digest=? AND expires>?').get(tokenHash(token),Date.now());
   }
   function logout(token) { sql('DELETE FROM sessions WHERE digest=?').run(tokenHash(token)); }
-  return {state,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
+  return {state,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
     register,login,issue,session,logout,userByEmail,close:()=>db.close()};
 }
