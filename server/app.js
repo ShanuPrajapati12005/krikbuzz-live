@@ -53,7 +53,7 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   }
   let stopped=false;
   async function enrich({state:s,ball:b}) {
-    const text=await ai.comment(b);
+    const text=await ai.comment(b,s);
     if (stopped) return;
     if (text) {
       store.updateComment(b,text);

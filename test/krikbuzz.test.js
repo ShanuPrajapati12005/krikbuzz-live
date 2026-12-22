@@ -231,3 +231,35 @@ test('a provider timeout does not block the feed or allow an unmoderated post',a
   assert.equal((await api(match+'chat')).messages.length,0);
   assert(ai.status().errors>=3);
 });
+
+test('a commentary revision is persisted and broadcast against its own seq, even out of order',async t=>{
+  const resolveBySeq=new Map();
+  const ai=makeAI({key:'fixture',request:(_,params)=>new Promise(resolve=>{
+    const body=JSON.parse(params.body);
+    const {seq}=JSON.parse(body.contents[0].parts[0].text);
+    const text=JSON.stringify(body.generationConfig.responseJsonSchema.enum[0]);
+    resolveBySeq.set(seq,()=>resolve(Response.json({candidates:[{content:{parts:[{text}]}}]})));
+  })});
+  const {url,tick,open,api}=await setup(t,{ai});
+  const ws=open(url.replace('http','ws')+'/ws?matchId=demo&since=0');
+  t.after(()=>ws.terminate());
+  await once(ws,'open');
+  const revisions=[];
+  const events=new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('Missing revision')),2500);
+    ws.on('message',raw=>{
+      const frame=JSON.parse(raw);
+      if(frame.type==='commentary')revisions.push(frame);
+      if(revisions.length===2){clearTimeout(timer);resolve();}
+    });
+  });
+  tick(6);tick(6);
+  resolveBySeq.get(2)();resolveBySeq.get(1)();
+  await events;
+  assert.deepEqual(revisions.map(x=>x.seq),[2,1]);
+  const {balls}=await api(match+'balls?since=0');
+  assert.deepEqual(balls.map(b=>b.commentary),revisions.reverse().map(r=>r.commentary));
+  assert.ok(balls.every(b=>b.source==='gemini'));
+  assert.match(balls[0].commentary,/6\/0/);
+  assert.match(balls[1].commentary,/12\/0/);
+});

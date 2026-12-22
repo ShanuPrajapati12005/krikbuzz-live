@@ -43,17 +43,37 @@ test('a conflicting model choice cannot replace a known stat or override unsuppo
   assert.equal(count,1);
 });
 
-test('shared AI leads cannot leak previous scores or names into another ball',async()=>{
-  let calls=0;
-  const ai=makeAI({key:'test',request:async()=>{calls++;return provider('Six!');}});
-  const a=play(newMatch(),6).ball;
-  const b={...a,batter:'Jack Hill',team:'AUS',score:{runs:25,wickets:3}};
-  const lines=await Promise.all([ai.comment(a),ai.comment(b),ai.comment(a)]);
+test('each ball has its own model request, with no cross-delivery score reuse',async()=>{
+  const inputs=[];
+  const ai=makeAI({key:'test',request:async(_,params)=>{
+    const body=JSON.parse(params.body);
+    inputs.push(JSON.parse(body.contents[0].parts[0].text));
+    return provider(body.generationConfig.responseJsonSchema.enum[0]);
+  }});
+  const a=play(newMatch(),6), b=play(a.state,6);
+  const lines=await Promise.all([ai.comment(a.ball,a.state),ai.comment(b.ball,b.state)]);
   assert.match(lines[0],/Mehta.*IND 6\/0/);
-  assert.match(lines[1],/Jack Hill.*AUS 25\/3/);
-  assert.doesNotMatch(lines[1],/Mehta/);
-  await ai.comment(b);
-  assert.equal(calls,1);
+  assert.match(lines[1],/Mehta.*IND 12\/0/);
+  assert.deepEqual(inputs.map(x=>[x.seq,x.score.runs,x.ballsLeft]),[[1,6,59],[2,12,58]]);
+});
+
+test('a rate-limited commentary call does not silence chat moderation',async()=>{
+  let requests=0;
+  const ai=makeAI({key:'test',request:async()=>++requests===1?new Response(null,{status:429}):provider('allow')});
+  const a=play(newMatch(),1);
+  assert.equal(await ai.comment(a.ball,a.state),null);
+  assert.equal(await ai.comment(a.ball,a.state),null);
+  assert.equal(await ai.moderate('Good shot'),'allow');
+  assert.equal(requests,2);
+});
+
+test('the model cannot substitute a valid but unrelated fact for an unknown question',async t=>{
+  const ask=fixture(t,[4,6]);
+  const ai=makeAI({key:'test',request:async()=>provider('score')});
+  const result=await ask('Which restaurant is nearby?',ai);
+  assert.equal(result.supported,false);
+  assert.equal(result.round,1);
+  assert.equal(result.innings,1);
 });
 
 test('English and Hinglish abuse with punctuation is blocked, sports criticism is allowed',()=>{

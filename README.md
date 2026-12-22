@@ -24,7 +24,7 @@ Copy [.env.example](.env.example) to `.env` for local overrides. Keep the real f
 | HOST and PORT | Defaults to 127.0.0.1 and 3000. For a container bind 0.0.0.0. |
 | DB_PATH | Defaults to data/krikbuzz.sqlite. Use a mounted volume in production. |
 | TRUST_PROXY | Leave at 0 unless there is exactly one trusted proxy. |
-| GEMINI_API_KEY and GEMINI_MODEL | Enable the Gemini adapter on the server. Default model is gemini-3.1-flash-lite. |
+| GEMINI_API_KEY and GEMINI_MODEL | Enable the Gemini adapter on the server. Default model is gemini-3.1-flash-lite. Budget for one request per live delivery (about 32,000 per day at continuous uptime) plus moderation, questions and summaries. |
 | ADMIN_EMAIL and ADMIN_PASSWORD | Optional first-run admin provision. Use a new email and a unique password of at least 14 characters. |
 
 - **Guest** — Open the home page directly. Scores, Q&A, recent chat and the leaderboard are public.
@@ -96,6 +96,6 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | ChatGPT / Codex | Brief review, API design, first implementation, test cases, UI draft and documentation | Reviewed the round rules and translated the rubric into tests. Local socket test exposed the Windows pending-connection limit. Staggered connection setup, then timed the full group. Real provider checks pending. |
 | ChatGPT / Codex, 22 Dec | Mobile navigation, score hierarchy, light and dark themes, Base UI tabs and browser tests. Consulted Taste Skill and Vercel web interface guidance. | Inspected Chrome screenshots. Fixed focus restoration and accessible names flagged during browser checks. |
 | OpenAI image generation | Created the fictional stadium backdrop in `public/stadium.webp`. | Converted to WebP and checked that the asset is available offline. |
-| Gemini adapter | Commentary lead selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
+| Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).
