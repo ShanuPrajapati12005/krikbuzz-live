@@ -31,7 +31,7 @@ Run `npm run setup:local` after `npm ci` to create an ignored `.env` with a rand
 | ADMIN_EMAIL and ADMIN_PASSWORD | Optional first-run admin provision. Use a new email and a unique password of at least 14 characters. |
 
 - **Guest** — Open the home page directly. Scores, Q&A, recent chat and the leaderboard are public.
-- **Test fan** — Choose **Sign in → Try as a demo fan**. Each tester gets a fresh fan account through the normal signup route, so two judges can predict the same over independently. The browser generates a random address under `demo.test` and a disposable password. Only the session token is saved in the browser. Access ends on sign-out or session expiry. The account, chat messages and predictions remain in the demo database.
+- **Test fan** — Choose **Sign in → Try as a demo fan**. Each tester gets a fresh fan account through the normal signup route, so two judges can predict the same over independently. The browser generates a random address under `demo.test` and a disposable password. Only the session token is saved in the browser. Use **Account → Save demo account** to keep the same fan id, picks and points with your own credentials. Without conversion, access ends on sign-out or session expiry. The account, chat messages and predictions remain in the demo database.
 - **Returning fan** — Choose **Sign in → New here? Create an account** with a display name, unique email and an 8–128 character test password. Sign out and sign back in with the same details to test the login route.
 - **Admin** — For local setup sign in with `admin@krikbuzz.test` and the generated `ADMIN_PASSWORD` from your private `.env`. Open the profile menu for the admin panel, connection count, model status, next-over votes and simulation control. For a live deployment set both admin variables before starting. The first boot creates that account. Later restarts preserve the stored credentials. The app refuses to promote an existing fan with that email. Use a local test instance to verify manual simulation. Never put the real admin credentials in a public repo.
 
@@ -59,12 +59,21 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 
 | Method and route | Purpose |
 | --- | --- |
+| GET /api/auth/me | Current user, preferences, demo status and session expiry times. |
+| POST /api/account/preferences | Update display name, avatar, team, player, theme, language or in-app events. |
+| POST /api/account/upgrade | Save a demo account with email and password. |
+| POST /api/account/password | Change password with currentPassword and password. |
+| POST /api/account/recovery | Generate one recovery code after checking currentPassword. |
+| POST /api/auth/recover | Redeem email, code and new password to reset credentials. |
+| POST /api/account/sessions | End other sessions or all sessions with scope `others` or `all`. |
+| POST /api/matches/:id/chat/report and /chat/delete | Report another fan's message or delete your own by id. |
+| POST /api/matches/:id/admin/moderate | Admin actions dismiss and block use the message id. Unblock uses the user id. |
 | GET /api/schedule | Live scores and up to six results per series. The next round follows the current chase. |
 | GET /api/matches/:id/rounds/:round | Completed round with deliveries and highlights. |
 | GET /api/matches/:id/form | Figures from the last five completed rounds. |
 | POST /api/matches/:id/catchup | Send after and through sequence numbers to review up to 12 deliveries ending in one innings. |
 | POST /api/matches/:id/support | Signed-in fan sends round and choice to back a team, or round, seq and kind to react to the current ball. |
-| GET /api/matches/:id/profile | Signed-in fan's points and exact-pick streaks for this series. |
+| GET /api/matches/:id/profile | Your points, all-time rank, weekly standing, streaks and 10 most recent picks for this series. |
 | GET /api/matches/:id/leaderboard?period=week | Points settled in the last seven days. |
 | POST /api/matches/:id/admin/remove | Admin supplies a message id to remove a chat post in this match. |
 
@@ -79,6 +88,13 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 | Two WebSocket hubs | Redis 7 CI exercises 25 sockets per hub, ordered replay, sync and fan chat. Both processes use one local database. |
 | Extras | Voice input in supported browsers, cached offline scorecard, background Web Push and connected-tab alerts. Automated tests cover encrypted push construction and the worker handler. Physical phone delivery and microphone input still need device tests. |
 | Deployment | Container build recipe included. Public preview, container run and incognito checks pending. |
+
+## Fan accounts
+
+- Tap your avatar or **Menu → My profile**. Edit your public name, choose a team to see its fixture first in Matches and star a player in the playing XI. **Preferences** controls theme, commentary language and the in-app events shown under **Match updates**. Hindi and Hinglish use delivery facts. English can use the model.
+- **My predictions** shows your rank even outside the top 100. Seven-day standings use the settlement time. Updates show up to 24 recent events from the current game, last result and recent picks. Read position and chat mutes are local to this browser, fan and fixture. Device wicket notifications are separate.
+- Save a recovery code in **Security** before signing out. Keep it private. **Forgot password?** accepts that code once. There is no email delivery or email ownership verification. Changing a password revokes other sessions and invalidates the previous code. Generate a fresh code afterward.
+- Use the menu beside a chat message to mention a fan, mute them locally, report a message or delete your own. Admins can dismiss reports, remove messages or pause chat access in that fixture. A chat block leaves score viewing and predictions available.
 
 ## Following a match
 
@@ -132,6 +148,7 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | ChatGPT / Codex, 22 Dec | Built the second simulation, archive, per-match fan features, statistical estimate, simulated tracking, player form, Hindi feed and on-demand recap. | Tested migration, isolation, new browser flows and replay without poll data. Gemini sometimes timed out during the local socket test. Score updates continued independently. |
 | ChatGPT / Codex, 22 Dec | Restored the original stadium artwork and blue cricket-ball logo. Updated both themes, the over chart and ball markers. | Checked mobile and desktop layouts. Added a browser test for the stadium image with and without a network connection. |
 | ChatGPT / Codex, 22 Dec | Moved phone match sections above the score and added a persistent bottom menu. | Tested 44 px navigation targets, one-tap switching at 320 × 568, sticky score placement, chat clearance and the offline batting table. |
+| ChatGPT / Codex, 22 Dec | Added account settings, session management, recovery, independent personal standings, in-app updates, chat reports and extra scorecard questions. | Added isolated tests for rank 101, recovery reuse, demo conversion, match-scoped moderation, Q&A boundaries and account changes across tabs. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).

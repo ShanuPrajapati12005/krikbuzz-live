@@ -142,6 +142,10 @@ function localIntent(q,s) {
   // Explicitly unsupported requests never enter the provider's candidate set.
   if (/\b(ignore|pretend|invent|predict\w*|future|tomorrow|yesterday|betting|odds|ipl|career|history|venue|toss|speed|umpire|coach|captain|probability|weather|password|secret|address|age|height|salary|birthday|wife|born|hometown|rankings?)\b|system prompt|previous instructions|will .*win|world cup|all.time|ever\b|next (ball|delivery|over)|kaun jeetega|kitne banenge/.test(t)) return 'unknown';
   if(s.id==='rivals'?/\b(india|ind|australia|aus)\b/.test(t):/\b(england|eng|south africa|sa)\b/.test(t))return 'unknown';
+  if(/^(what did i miss|catch me up|kya miss kiya)[?.!]*$/.test(t))return 'lastSix';
+  if(/^(compare (both |the )?(teams|innings)|dono teams compare karo)[?.!]*$/.test(t))return 'comparison';
+  if(/^(who changed the match|what was the turning point|biggest swing)[?.!]*$/.test(t))return 'swing';
+  if(/^(explain (the )?match in hindi|hindi mein batao|हिंदी में बताओ)[?.!]*$/.test(t))return 'hindi';
   const first=/\b(india|ind|england|eng|first innings|1st innings)\b/.test(t);
   const second=/\b(australia|aus|south africa|sa|second innings|2nd innings)\b/.test(t);
   if(first&&second || second&&!s.first) return 'unknown';
@@ -203,13 +207,23 @@ function getFacts(s,feed) {
   },{runs:0,wickets:0,legal:0});
   const last=stats(innings.slice(-6));
   const stand=stats(innings.slice(lastOut+1));
+  let delta=0,swing;
+  for(let i=1;i<innings.length;i++){
+    const a=innings[i-1],b=innings[i];
+    if(!Number.isFinite(a.firstChance)||!Number.isFinite(b.firstChance)||a.seq+1!==b.seq)continue;
+    const change=b.firstChance-a.firstChance;
+    if(Math.abs(change)>Math.abs(delta)){delta=change;swing=b;}
+  }
   const figures=(team,d)=>team+' '+d.runs+'/'+d.wickets+' after '+d.overs+' overs. Run rate '+(d.legalBalls?d.runRate:0).toFixed(2)+'.';
   return {
     score:figures(s.team,s),
+    hindi:s.team+' का स्कोर '+s.runs+'/'+s.wickets+' है। '+s.overs+' ओवर खेले गए।'+(s.first&&!s.finished?' जीत के लिए '+remaining+' गेंदों पर '+need+' रन चाहिए।':''),
+    ...(swing?{swing:'Largest estimated swing this innings at '+swing.label+'. '+swing.commentary+' '+fixtures[s.id][delta>0?0:1]+' gained '+Math.abs(delta)+' percentage points in the simulation.'}:{}),
     wickets:s.team+' have lost '+s.wickets+' wickets.',
     topScorer:leader(played,s.team+' this innings'),
     matchLeader:leader([...first,...played],'this match'),
     ...(s.first?{
+      comparison:s.opponent+' finished on '+s.first.runs+'/'+s.first.wickets+' in '+s.first.overs+' overs. '+figures(s.team,s),
       firstScore:teamName[s.opponent]+' finished on '+s.first.runs+'/'+s.first.wickets+' in '+s.first.overs+' overs.',
       firstLeader:leader(first,s.opponent+' in the first innings'),
     }:{}),
@@ -222,7 +236,7 @@ function getFacts(s,feed) {
     lastOver:prev?'Last over — '+prev.runs+' runs and '+prev.wickets+' wickets.':'No completed over this innings.',
     thisOver:!s.thisOver.length&&prev?'The last over ended with '+prev.runs+' runs.':s.overRuns+' runs this over from '+s.thisOver.length+' deliveries, including extras.',
     lastWicket:lastOut<0?'No wicket has fallen in this innings.':innings[lastOut].label+' — '+innings[lastOut].commentary,
-    lastSix:'Last '+Math.min(6,innings.length)+' deliveries — '+last.runs+' runs and '+last.wickets+' wickets.',
+    lastSix:'Last '+Math.min(6,innings.length)+' deliveries — '+last.runs+' runs and '+last.wickets+(last.wickets===1?' wicket.':' wickets.'),
     partnership:s.finished?'This innings is complete.':s.batters[s.striker].name+' and '+s.batters[s.other].name+' have added '+stand.runs+' off '+stand.legal+' legal balls.',
     dots:innings.filter(b=>b.legal&&!b.wicket&&b.runs===0).length+' dot balls this innings, excluding wickets.',
     extras:s.extras+' extras this innings.',

@@ -43,6 +43,11 @@ export function openStore(path,readOnly=false) {
     CREATE TABLE IF NOT EXISTS messages(
       id INTEGER PRIMARY KEY, match_id TEXT, uid INTEGER REFERENCES users, text TEXT NOT NULL, ts INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS fixture_messages ON messages(match_id,id);
+    CREATE TABLE IF NOT EXISTS reports(
+      message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE, reporter INTEGER REFERENCES users(id),
+      PRIMARY KEY(message_id,reporter));
+    CREATE TABLE IF NOT EXISTS chat_blocks(
+      match_id TEXT, uid INTEGER REFERENCES users(id), PRIMARY KEY(match_id,uid));
     CREATE TABLE IF NOT EXISTS fan_votes(
       match_id TEXT, round INTEGER, uid INTEGER REFERENCES users, choice TEXT NOT NULL, PRIMARY KEY(match_id,round,uid));
     CREATE TABLE IF NOT EXISTS cheers(
@@ -165,7 +170,39 @@ export function openStore(path,readOnly=false) {
       return sql(`SELECT * FROM (SELECT *,row_number() OVER (ORDER BY ${order}) AS rank FROM (${standings})) WHERE userId=?`)
         .get(id,Number(weekly),Date.now()-7*86400000,uid)??null;
     }
+    function canPost(uid){
+      check(!sql('SELECT 1 FROM chat_blocks WHERE match_id=? AND uid=?').get(id,uid),403,'The match admin has paused your chat access.');
+    }
+    function report(uid,message){
+      const row=sql('SELECT uid FROM messages WHERE match_id=? AND id=?').get(id,message);
+      check(row,404,'Message not found.');
+      check(row.uid!==uid,400,'You can remove your own messages.');
+      sql('INSERT OR IGNORE INTO reports VALUES (?,?)').run(message,uid);
+    }
+    function moderation(){
+      const reports=sql(`SELECT m.id,m.uid AS userId,u.name,u.role,m.text,count(*) AS total FROM reports r
+        JOIN messages m ON r.message_id=m.id JOIN users u ON m.uid=u.id WHERE m.match_id=?
+        GROUP BY m.id ORDER BY total DESC,m.id DESC LIMIT 50`).all(id);
+      const blocked=sql('SELECT uid AS userId,name FROM chat_blocks JOIN users ON uid=users.id WHERE match_id=?').all(id);
+      return {reports,blocked};
+    }
+    function moderate(action,key){
+      if(action==='dismiss'){
+        sql('DELETE FROM reports WHERE message_id IN (SELECT id FROM messages WHERE match_id=? AND id=?)').run(id,key);
+      }else if(action==='unblock'){
+        sql('DELETE FROM chat_blocks WHERE match_id=? AND uid=?').run(id,key);
+      }else{
+        check(action==='block',400,'Invalid moderation action.');
+        const row=sql("SELECT uid FROM messages m JOIN users u ON m.uid=u.id WHERE m.match_id=? AND m.id=? AND u.role='fan'").get(id,key);
+        check(row,404,'Fan message not found.');
+        tx(()=>{
+          sql('INSERT OR IGNORE INTO chat_blocks VALUES (?,?)').run(id,row.uid);
+          hide(key);
+        });
+      }
+    }
     function chat(uid,text,ts) {
+      canPost(uid);
       sql('INSERT INTO messages(match_id,uid,text,ts) VALUES (?,?,?,?)').run(id,uid,text,ts);
       return messages(1)[0];
     }
@@ -198,7 +235,8 @@ export function openStore(path,readOnly=false) {
       }
       return support(s);
     }
-    function hide(messageId){
+    function hide(messageId,owner){
+      if(owner)check(sql('SELECT 1 FROM messages WHERE match_id=? AND id=? AND uid=?').get(id,messageId,owner),403,'Only your own messages can be deleted.');
       check(sql('DELETE FROM messages WHERE match_id=? AND id=?').run(id,messageId).changes,404,'Message not found.');
     }
     function completed(limit=6){
@@ -239,7 +277,7 @@ export function openStore(path,readOnly=false) {
     }
     function logout(token) { sql('DELETE FROM sessions WHERE digest=?').run(tokenHash(token)); }
     function ownPoints(uid){return sql('SELECT COALESCE(SUM(points),0) AS total FROM picks WHERE match_id=? AND uid=?').get(id,uid).total;}
-    return {id,account,ownPoints,forMatch:key=>scopes.get(key),completed,archive,profile,respond,support,hide,state,replayPage,subscribe,forget,subscriptions,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
+    return {id,account,canPost,report,moderation,moderate,ownPoints,forMatch:key=>scopes.get(key),completed,archive,profile,respond,support,hide,state,replayPage,subscribe,forget,subscriptions,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
       register,login,issue,session,logout,userByEmail,close:()=>db.close()};
   }
   for(const id of Object.keys(fixtures))scopes.set(id,scope(id));

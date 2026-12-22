@@ -182,6 +182,9 @@ try{
   await find('.message').waitFor();
   const chatFooter=await find('.talk .safety').boundingBox();
   assert.ok(chatFooter.y+chatFooter.height<=(await find('.bottom').boundingBox()).y);
+  await find('.message-options').click();
+  await find('.msg-tools').getByText('Delete message').waitFor();
+  await find('.message-options').click();
   await inspect('chat',true);
   await nav('Ask');
   await inspect('questions');
@@ -249,6 +252,7 @@ try{
   await find('dialog').getByText('Changes saved.').waitFor();
   await action('Preferences');
   await find('[name=language]').selectOption('mix');
+  assert.equal(await find('[name=language]').inputValue(),'mix');
   await inspect('preferences',true);
   await action('Save changes');
   await find('dialog').getByText('Changes saved.').waitFor();
@@ -310,6 +314,7 @@ try{
   await find('[name=password]').fill(password);
   await click('dialog .primary');
   await find('.login').getByText('Match fan').waitFor();
+  await find('.login .fan-avatar svg').waitFor();
   await find('.predict .primary:enabled').waitFor();
   await signOut();
   await click('.login');

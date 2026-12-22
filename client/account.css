@@ -1,4 +1,5 @@
 .login,.secret{position:relative}
+.fan-avatar[data-symbol]::before{content:attr(data-symbol)}
 .login .fan-avatar svg{display:block}
 .login:has(.fan-avatar)>svg{display:none}
 @media(min-width:581px){.login b.fan-avatar{display:inline-flex}}
@@ -44,3 +45,8 @@
 .update.unread p,.update.unread small{color:var(--ink);font-weight:600}
 .update.unread small{color:var(--brand)}
 .account [role=status]{color:var(--brand);padding-top:6px}
+
+.message-options{margin-left:auto;width:44px;height:36px;color:var(--muted)}
+.msg-tools{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.msg-tools button,.unmute{font-size:13px;min-height:40px;border-radius:7px;padding:0 10px;background:var(--wash);color:var(--brand)}
+.review-chat summary{cursor:pointer;padding:14px 0;color:var(--brand);font-weight:600}

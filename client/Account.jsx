@@ -5,10 +5,11 @@ import {teams,teamName,resultText} from '../server/fixtures.js';
 import {Profile} from './League.jsx';
 
 const avatars={initials:'Initials',bat:'Bat',ball:'Ball',cup:'Trophy',flag:'Flag'};
+const initials=name=>name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase();
 export function Avatar({name,avatar}){
   const Icon={cup:Trophy,flag:Flag}[avatar];
-  return <b className="fan-avatar" aria-hidden="true">{Icon?<Icon size={18}/>:avatar==='ball'?'🔴':avatar==='bat'?'🏏':
-    name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()}</b>;
+  const symbol=avatar==='ball'?'🔴':avatar==='bat'?'🏏':initials(name);
+  return <b className="fan-avatar" aria-hidden="true" data-symbol={Icon?undefined:symbol}>{Icon&&<Icon size={18}/>}</b>;
 }
 export function Password({label='Password',name='password',fresh=false}){
   const [show,toggle]=useState(false);
@@ -111,7 +112,7 @@ export function Account({session,data,inbox}){
     <form className="auth" key={page} onSubmit={submit}>
       {page==='edit'&&<>
         <fieldset><legend>Avatar</legend><div className="avatars">{Object.entries(avatars).map(([id,label])=>
-          <button type="button" key={id} aria-label={label} aria-pressed={avatar===id} onClick={()=>choose(id)}><Avatar name={user.name} avatar={id}/></button>)}</div></fieldset>
+          <button type="button" key={id} aria-label={id==='initials'?initials(user.name)+' initials':label} aria-pressed={avatar===id} onClick={()=>choose(id)}><Avatar name={user.name} avatar={id}/></button>)}</div></fieldset>
         <label>Display name<input required name="name" defaultValue={user.name} maxLength={40} autoComplete="nickname"/></label>
         <small>Visible in chat and on the leaderboard.</small>
         <label>Favourite team<select name="team" defaultValue={settings.team}><option value="">No preference</option>{Object.entries(teamName).map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></label>

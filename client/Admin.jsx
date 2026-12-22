@@ -27,6 +27,15 @@ export function Admin({data,live,signOut}) {
       setReceipt('Sent ball #'+ball.seq+' · '+ball.team+' '+ball.score.runs+'/'+ball.score.wickets);
     }catch(e){setReceipt(e.message);}finally{setBusy(false);}
   }
+  async function review(action,id){
+    setBusy(true);
+    try{
+      if(action==='remove')await api(base+'/admin/remove',{id});
+      else await api(base+'/admin/moderate',{action,id});
+      setStats(await api(base+'/admin'));
+      setReceipt('Moderation updated.');
+    }catch(e){setReceipt(e.message);}finally{setBusy(false);}
+  }
   const ai=stats?.ai;
   const total=stats&&Object.values(stats.votes).reduce((a,b)=>a+b,0);
   return <section className="desk">
@@ -52,6 +61,20 @@ export function Admin({data,live,signOut}) {
       {busy?<><Activity size={16}/>Sending…</>:<><Play size={16}/>Simulate one ball</>}
     </button>
     <small role="status">{receipt||'Adds a random delivery to the live match for everyone.'}</small>
+    {stats&&<details className="review-chat">
+      <summary>Chat reports ({stats.reports.length}) · Blocked ({stats.blocked.length})</summary>
+      {!stats.reports.length&&!stats.blocked.length&&<p>No open reports or chat blocks.</p>}
+      {stats.reports.map(r=><div className="update" key={r.id}>
+        <b>{r.name} · {r.total} reports</b><p>{r.text}</p>
+        <div className="msg-tools">
+          <button disabled={busy} onClick={()=>review('dismiss',r.id)}>Dismiss</button>
+          <button disabled={busy} onClick={()=>review('remove',r.id)}>Remove</button>
+          {r.role==='fan'&&<button disabled={busy} onClick={()=>review('block',r.id)}>Remove &amp; block chat</button>}
+        </div>
+      </div>)}
+      {stats.blocked.map(r=><div className="row update" key={r.userId}><b>{r.name}</b>
+        <button className="textbtn" disabled={busy} onClick={()=>review('unblock',r.userId)}>Unblock chat</button></div>)}
+    </details>}
     <button className="more" onClick={signOut}><LogOut size={16}/>Sign out</button>
   </section>;
 }

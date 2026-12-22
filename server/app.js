@@ -222,6 +222,7 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
     router.get('/leaderboard',(req,res)=>res.json({leaderboard:store.leaders(req.query.period==='week')}));
     router.get('/chat',(req,res)=>res.json({messages:store.messages()}));
     router.post('/chat',auth,chatLimit,async(req,res)=>{
+      store.canPost(req.user.id);
       const text=input(req.body?.text,280);
       const decision=await ai.moderate(text);
       check(decision!=='block',422,'Please keep the chat respectful.');
@@ -230,6 +231,19 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
       const message=store.chat(req.user.id,text,Date.now());
       hub.broadcast({type:'chat',matchId:store.id,...message});
       res.status(201).json({message});
+    });
+    router.post('/chat/report',auth,throttle(10,60000),(req,res)=>{
+      const id=req.body?.id;
+      check(Number.isSafeInteger(id),400,'Invalid message.');
+      store.report(req.user.id,id);
+      res.json({ok:true});
+    });
+    router.post('/chat/delete',auth,(req,res)=>{
+      const id=req.body?.id;
+      check(Number.isSafeInteger(id),400,'Invalid message.');
+      store.hide(id,req.user.id);
+      hub.broadcast({type:'removed',id,matchId:store.id});
+      res.json({ok:true});
     });
     router.post('/ask',questionLimit,async(req,res)=>{
       const s=store.state();
@@ -240,7 +254,14 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
       next();
     }
     router.get('/admin',auth,requireAdmin,(req,res)=>{
-      res.json({watching:hub.count(store.id),interval,ai:ai.status(),...store.participation()});
+      res.json({watching:hub.count(store.id),interval,ai:ai.status(),...store.participation(),...store.moderation()});
+    });
+    router.post('/admin/moderate',auth,requireAdmin,(req,res)=>{
+      const {action,id}=req.body??{};
+      check(Number.isSafeInteger(id),400,'Invalid selection.');
+      store.moderate(action,id);
+      if(action==='block')hub.broadcast({type:'removed',id,matchId:store.id});
+      res.json(store.moderation());
     });
     router.post('/simulate',auth,requireAdmin,throttle(8,10000),(req,res)=>{
       res.json({ball:tick(undefined,store.id)});

@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {CalendarDays,ChartNoAxesCombined,ChevronDown,Menu,NotepadText,RotateCcw,TableProperties,UsersRound,ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
 import {Hero,Feed,Catchup,CompactScore,RecentOvers,matchViews} from './Match.jsx';
+import {Messages} from './Chat.jsx';
 import {Admin} from './Admin.jsx';
 import {History,OnField} from './MatchPulse.jsx';
 import {api,base,useLive,matchId} from './live.js';
@@ -106,6 +107,12 @@ function Talk({data,user,open,mode,setMode,live,visible}){
       }else{await api(base+'/chat',{text:input});type('');}
     }catch(e){fail(e.message);}finally{setBusy(false);}
   }
+  function reply(name){
+    const mention='@'+name+' ';
+    if(mention.length+text.length>280){fail('Shorten your draft before adding a mention.');return;}
+    type(mention+text);
+    document.querySelector('#talk input[name=message]')?.focus();
+  }
   function speak(){
     if(listening){speech.current.stop();return;}
     if(!Speech){fail('Voice input is unavailable in this browser. Type your question below.');return;}
@@ -125,9 +132,9 @@ function Talk({data,user,open,mode,setMode,live,visible}){
     }} tabIndex={0} role="log" aria-label={ask?"Your questions":"Fan messages"} aria-live="polite">
       {ask?<>{!answers.length&&<div className="assistant">
         <p>Answers from the live scorecard</p>
-        {['Who’s the top scorer?','What’s the partnership?',data.match.first?'What’s the required run rate?':'What happened last over?'].map(q=><button className="suggestion" key={q} onClick={()=>send(q)} disabled={!live||busy}>{q}<ArrowRight size={15}/></button>)}</div>}
+        {['Who’s the top scorer?','What’s the partnership?',data.match.first?'What’s the required run rate?':'What happened last over?','What did I miss?',...(data.match.first?['Compare both teams']:[]),'Explain the match in Hindi','Who changed the match?'].map(q=><button className="suggestion" key={q} onClick={()=>send(q)} disabled={!live||busy}>{q}<ArrowRight size={15}/></button>)}</div>}
         {answers.map((a,i)=><div key={i} className="exchange"><div>{a.q}</div><p>{a.answer}</p><small>{a.supported?(a.source==='gemini'?'AI + scorecard':'Scorecard'):'Outside match data'} · Match {a.round} · Ball #{a.seq}</small></div>)}
-      </>:data.chat.length?data.chat.map(c=><div key={c.id} className={'message '+(user?.id===c.userId?'own':'')}><b>{c.name}</b><small>{new Date(c.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</small>{user?.role==='admin'&&<button className="textbtn" onClick={()=>api(base+'/admin/remove',{id:c.id}).catch(e=>fail(e.message))}>Remove</button>}<p>{c.text}</p></div>):<div className="assistant"><div className="spark"><MessagesSquare/></div><h3>Start the conversation</h3><p>Cheer for a team or call the next shot.</p></div>}
+      </>:data.chat.length?<Messages chat={data.chat} user={user} reply={reply} fail={fail}/>:<div className="assistant"><div className="spark"><MessagesSquare/></div><h3>Start the conversation</h3><p>Cheer for a team or call the next shot.</p></div>}
       {busy&&<p className="note">{ask?'Checking the scorecard…':'Checking your message…'}</p>}
     </div>
     {error&&<p className="error" role="alert">{error}</p>}
@@ -290,9 +297,10 @@ function App(){
         <button className="mobile matches-link" aria-haspopup="dialog" onClick={()=>open('matches')} disabled={!data}>Matches<ChevronDown size={16}/></button>
         <button className="icon mobile standings" aria-label="Leaderboard" onClick={()=>open('leaders')}><Trophy/></button>
         <div className="preferences">{themeButton}{alertsButton}</div>
-        <button title={user?.role==='admin'?'Admin panel':undefined} className="login" aria-label={user?.role==='fan'?'Account settings for '+user.name:undefined} onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.role==='admin'?'Admin panel':user?.name||'Sign in'}</span>
+        <button title={user?.role==='admin'?'Admin panel':undefined} className="login" aria-haspopup="dialog" onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.role==='admin'?'Admin panel':user?.name||'Sign in'}</span>
           {user&&<Avatar name={user.name} avatar={settings.avatar}/>}
-          {!!inbox.unread&&user?.role==='fan'&&<i className="unread-dot" aria-label="Unread match updates"/>}</button>
+          {user?.role==='fan'&&<em className="sr-only">Account settings{inbox.unread?', unread match updates':''}</em>}
+          {!!inbox.unread&&user?.role==='fan'&&<i className="unread-dot" aria-hidden="true"/>}</button>
       </div>
     </div></header>
     {!data?<main className="wrap loading" id="match-content" tabIndex={-1} role="status"><Radio/>{status==='Connecting'?'Connecting to the match…':status==='Offline'?'You’re offline. The score will load when you reconnect.':'Trying to reconnect to the match…'}</main>:

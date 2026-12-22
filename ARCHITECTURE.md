@@ -33,6 +33,9 @@ flowchart TD
 | --- | --- |
 | users | id and unique email. Salted scrypt password hash and server-assigned role. |
 | sessions | SHA-256 digest of a random bearer token, user id, seven-day expiry. |
+| fan_settings | User id, validated preferences and an optional digest of a one-time recovery code. |
+| reports | Unique message and reporter pair. Deleting a message also removes its reports. |
+| chat_blocks | Match id and fan id. Only admins can change these rows. |
 | matches | id and JSON snapshot with score, batter state, over totals and previous innings. |
 | deliveries | Match id, seq, round, innings and JSON delivery. Indexed by match id, round, innings, seq. Delivery facts are fixed. Commentary may be enriched asynchronously. |
 | picks | Primary key on match id, user, round, innings, over. Stores bucket, awarded points and actual runs. |
@@ -43,6 +46,14 @@ flowchart TD
 | cheers | One reaction per match id, delivery sequence and fan. |
 
 The first upgrade copies legacy balls, predictions, chat and recaps into the new tables for `demo` in one transaction and advances SQLite's schema version. Original tables stay intact. Earlier picks count towards all-time points. The rolling seven-day board requires a recorded settlement time, so it excludes previously settled picks without one.
+
+## Fan identity and privacy
+
+The bearer token identifies the owner. Preference updates accept a fixed set of fields. Only the public name and user id are sent in a rename event. The server lists session expiry times and marks the current session without returning stored token digests. Password changes and resets revoke every previous session in the same transaction as the credential update. The reset path consumes the recovery digest conditionally so two concurrent requests cannot both succeed. Demo conversion preserves the owner id.
+
+A storage event clears user-specific panels and drafts on account switches in other tabs. Focus, reconnect, a one-minute refresh and protected-route errors reconcile server revocation. The offline cache excludes chat and account data. Personal points use a user-scoped sum. A window query computes personal rank using the same tie-breakers as the public top 100. It runs on profile requests rather than each ball.
+
+Chat submissions check server-side blocks before moderation and again when writing, with a session check after the asynchronous model call. Reports stay in the admin API. An admin block removes the reported message and applies to the same fixture. Client muting only filters rendering.
 
 ## How do the graphics relate to the score?
 

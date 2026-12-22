@@ -103,3 +103,14 @@ test('unknown players and Hinglish questions stay grounded',async t=>{
   assert.equal((await ask('sabse zyada paise kiske hain?')).supported,false);
   assert.match((await ask('sabse zyada runs kisne banaye?')).answer,/Mehta 7/);
 });
+
+test('quick questions stay scoped to deliveries, innings and recorded estimates',async t=>{
+  const ask=fixture(t,[4,6,6,'W','Wd',0,1]);
+  assert.match((await ask('What did I miss?')).answer,/6 deliveries — 14 runs and 1 wicket/);
+  assert.equal((await ask('Compare both teams')).supported,false);
+  assert.match((await ask('Explain the match in Hindi')).answer,/18\/1/);
+  assert.match((await ask('Who changed the match?')).answer,/estimated swing this innings/);
+  const chase=fixture(t,[4,...Array(10).fill('W'),2]);
+  assert.match((await chase('Compare both teams')).answer,/IND finished on 4\/10.*AUS 2\/0/);
+  assert.equal((await chase('Who changed the match?')).supported,false);
+});

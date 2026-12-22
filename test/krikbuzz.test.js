@@ -443,3 +443,27 @@ test('a fan below the top 100 keeps their own points and weekly rank',t=>{
   assert.equal(store.profile(101).rank,101);
   assert.equal(store.profile(101).week.rank,101);
 });
+
+test('reports and chat blocks respect owner, role and fixture boundaries',async t=>{
+  const admin={email:'moderator@example.test',password:randomUUID()};
+  const {api}=await setup(t,{admin});
+  const desk=(await api('auth/login',admin)).token;
+  const a=await api('auth/signup',fan,null,201);
+  const b=await api('auth/signup',{...fan,email:'b@example.test'},null,201);
+  const {message}=await api(match+'chat',{text:'Well played'},a.token,201);
+  const id=message.id;
+  await api(match+'chat/delete',{id},b.token,403);
+  await api('matches/rivals/chat/report',{id},b.token,404);
+  await api(match+'chat/report',{id},b.token);
+  await api(match+'chat/report',{id},b.token);
+  assert.equal((await api(match+'admin',null,desk)).reports[0].total,1);
+  await api(match+'admin/moderate',{action:'block',id},b.token,403);
+  const panel=await api(match+'admin/moderate',{action:'block',id},desk);
+  assert.equal(panel.reports.length,0);
+  assert.equal(panel.blocked[0].userId,a.user.id);
+  await api(match+'chat',{text:'Cheers'},a.token,403);
+  await api('matches/rivals/chat',{text:'Cheers'},a.token,201);
+  await api(match+'admin/moderate',{action:'unblock',id:a.user.id},desk);
+  const next=await api(match+'chat',{text:'Cheers'},a.token,201);
+  await api(match+'chat/delete',{id:next.message.id},a.token);
+});
