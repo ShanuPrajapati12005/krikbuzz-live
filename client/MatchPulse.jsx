@@ -1,21 +1,6 @@
 import {useState} from 'react';
 import {ChartNoAxesCombined, MoveRight, Target, Triangle, Trophy} from 'lucide-react';
 
-function Kit({team,bowling}) {
-  if(bowling)return <svg viewBox="0 0 36 36" className="kit" fill="none" aria-hidden="true">
-    <circle cx="18" cy="18" r="15" fill="#eb4056"/><path d="M5 25Q20 33 32 13Q35 25 24 32Q12 36 5 25" fill="#b9183d"/>
-    <path d="M6 26Q21 23 23 4M9 30Q24 25 27 6" stroke="white" strokeWidth="1.7" strokeDasharray="3 1.7"/>
-    <ellipse cx="11" cy="11" rx="5" ry="2.3" fill="#ff8a91" transform="rotate(-37 11 11)"/>
-  </svg>;
-  const india=team==='IND';
-  return <svg className="kit" viewBox="0 0 36 36" aria-hidden="true">
-    <path fill={india?'#1b6feb':'#ffc52b'} d="M12 3Q18 7 24 3L31 7L36 16L29 20L27 17V33H9V17L7 20L0 16L5 7Z"/>
-    <path fill={india?'#073899':'#dc8e00'} d="M9 17L11 11L12 29H27V33H9ZM27 17L25 11V29L27 29ZM12 3L18 11L24 3Q18 5 12 3"/>
-    <path fill="none" stroke={india?'#ff9631':'#087450'} strokeWidth="2.3" d="M5 8L12 4L18 10L24 4L31 8"/>
-    <path fill="none" stroke="white" strokeWidth="2" d="M14 18H22"/>
-  </svg>;
-}
-
 export function OnField({s}) {
   if(s.finished) {
     const result=!s.first?'Australia need '+(s.runs+1)+' to win':s.runs>s.first.runs?'Australia won by '+(10-s.wickets)+' wickets':s.runs===s.first.runs?'Match tied':'India won by '+(s.first.runs-s.runs)+' runs';
@@ -24,7 +9,6 @@ export function OnField({s}) {
   const bowler=s.bowlers[Math.floor(s.legalBalls/6)%s.bowlers.length];
   return <section className="field" aria-label="On the field">
     {[s.batters[s.striker],s.batters[s.other],bowler].map((p,i)=><div key={p.name}>
-      <Kit team={s.team} bowling={i===2}/>
       <div><small>{['On strike','Non-striker','Bowling'][i]}</small>
       <div className="player"><span>{p.name}{i===0&&<i aria-hidden="true">*</i>}</span>
         {i===2?<strong>{p.wickets}/{p.runs} <em>({Math.floor(p.balls/6)}.{p.balls%6})</em></strong>:
@@ -52,7 +36,7 @@ export function RunGraph({s}) {
   const max=Math.max(20,...paths.map(line=>Math.ceil(line.at(-1).runs/20)*20));
   const x=b=>38+b*494/(s.oversLimit*6);
   const y=r=>166-r*144/max;
-  const colors=['var(--brand)','var(--gold)'];
+  const colors=['var(--brand)','var(--compare)'];
   const atPar=paths.length===2&&paths[0].findLast(b=>b.legal===s.legalBalls);
   const diff=atPar?s.runs-atPar.runs:0;
   return <section className="graph">

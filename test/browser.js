@@ -41,6 +41,13 @@ try{
   await ready();
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;await document.fonts.ready;});
   await inspect('day',true);
+  const over2=page.getByRole('button',{name:/^Over 2,/});
+  await over2.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await find('.overstrip .ball').count(),7);
+  assert.equal(await find('.overstrip .out').count(),1);
+  assert.equal(await find('.overstrip .extra').count(),1);
+  await inspect('over-review',true);
   await click('[aria-label="Dark mode"]');
   await inspect('night',true);
   await find('[role=tab]').first().focus();
@@ -59,13 +66,20 @@ try{
   await page.keyboard.press('Escape');
   await find('dialog').waitFor({state:'detached'});
   assert(await find('.catch').evaluate(el=>el===document.activeElement),'Restore keyboard focus');
+  assert.equal(await over2.getAttribute('aria-pressed'),'true');
+  assert.match(await find('.overstrip').innerText(),/Over 2/);
+  await click('.latest-over');
+  assert.match(await find('.overstrip').innerText(),/This over/);
   for(const width of [1201,1080,920,851,820,581,390,320]){
     await page.setViewportSize({width,height:800});
     await inspect('width-'+width);
   }
-  await click('.feed-title button:nth-child(3)');
+  await over2.click();
+  await inspect('review-small');
+  await click('.latest-over');
+  await page.getByRole('button',{name:'Wickets',exact:true}).click();
   assert.equal(await find('.delivery').count(),1);
-  await click('.feed-title button:first-child');
+  await page.getByRole('button',{name:'All balls',exact:true}).click();
   await page.evaluate(()=>scrollTo(0,820));
   await find('.dock.away').waitFor();
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -107,11 +121,14 @@ try{
   assert.match(await find('.exchange p').innerText(),/Top scorer/);
   await inspect('answers',true);
   await nav('Match');
+  await over2.click();
   for(let i=0;i<36;i++)app.tick(1);
   for(const x of [6,4,'Wd','Wd','Nb',4,0,'W'])app.tick(x);
   await find('.rates').getByText(/Required/).waitFor();
   assert.match(await find('.equation').innerText(),/55 runs from 55 balls/);
   assert.match(await find('.rates').innerText(),/Required 6.00/);
+  assert.equal(await find('.latest-over').count(),0);
+  assert.equal(await find('.overstrip .ball').count(),8);
   await inspect('chase',true);
   await page.setViewportSize({width:390,height:844});
   await inspect('chase-phone');

@@ -1,6 +1,6 @@
 import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,LogOut,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,Sparkles,Target,Trophy,UserRound,X} from 'lucide-react';
+import {ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,LogOut,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
 import {Hero,Feed,Catchup,CompactScore,RecentOvers} from './Match.jsx';
 import {History,OnField} from './MatchPulse.jsx';
 import {api,base,useLive} from './live.js';
@@ -38,15 +38,15 @@ function Predict({s,user,open,live,board}){
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <section className="card predict" id="predict" aria-label="Over prediction">
-    <div className="row"><h2><Target size={22}/>Predict the over</h2>
+    <div className="row"><h2>Predict the next over</h2>
       <button className="points" title="Leaderboard" onClick={()=>open('leaders')}><Trophy size={15}/>{points} pts<span className="sr-only"> on the leaderboard</span></button>
     </div>
-    {m?<><p className="question" id="prediction-question">How many runs in <b>over {m.over}</b> for <b>{m.innings===1?'India':'Australia'}</b>?</p>
+    {m?<><p className="question" id="prediction-question">How many runs will <b>{m.innings===1?'India':'Australia'}</b> score in <b>over {m.over}</b>?</p>
       <div className="choices" role="group" aria-labelledby="prediction-question">{picks.map(bucket=>{
         const chosen=(mine?.bucket||selected)===bucket;
         return <button key={bucket} aria-pressed={chosen} disabled={!!mine||busy||!live}
           onClick={()=>{choose({key,bucket});setError('');}}>
-          {chosen&&<Check size={13}/>}{bucket.replace('-','–')}<small>runs</small></button>;
+          {chosen&&<Check size={13}/>}{bucket.replace('-','–')}<span className="sr-only"> runs</span></button>;
       })}</div>
       <button className="primary" disabled={busy||!!mine||!live} onClick={lock}>
         {mine?<><Check size={18}/>Locked · {mine.bucket} runs</>:busy?'Saving…':!live?'Waiting for live score…':
@@ -56,7 +56,7 @@ function Predict({s,user,open,live,board}){
       {!mine&&live&&<p className="deadline">Picks close on the first ball of over {m.over}.</p>}
     </>:<p className="empty">Predictions reopen in the next match.</p>}
     <div className="row rules"><button className="textbtn" onClick={()=>open('rules')}><CircleHelp size={15}/>How to play</button>
-      <span>{last?'Over '+last.over+' · +'+last.points+' pts':'Exact +10 · Close +3'}</span></div>
+      <span>{last?'Over '+last.over+' · +'+last.points+' pts':'Exact +10 · Next range +3'}</span></div>
     {user&&<History picks={history}/>}
     {error&&<p className="error" role="alert">{error}</p>}
   </section>;
@@ -107,14 +107,14 @@ function Talk({data,user,open,mode,setMode,live,visible}){
     try{r.start();listen(true);}catch{fail('Could not start the microphone. Type your question instead.');}
   }
   return <section className="card talk" id="talk" aria-label="Ask and chat">
-    <div className="tabs"><button className={ask?'active':''} aria-pressed={ask} onClick={()=>setMode('ask')}><Sparkles size={17}/>Ask the match</button><button className={!ask?'active':''} aria-pressed={!ask} onClick={()=>setMode('chat')}><MessagesSquare size={17}/>Fan chat</button></div>
+    <div className="tabs"><button className={ask?'active':''} aria-pressed={ask} onClick={()=>setMode('ask')}><MessageCircleQuestion size={17}/>Ask the match</button><button className={!ask?'active':''} aria-pressed={!ask} onClick={()=>setMode('chat')}><MessagesSquare size={17}/>Fan chat</button></div>
     <div ref={scroll} className="stream" onScroll={e=>{
       const node=e.currentTarget;
       following.current=node.scrollHeight-node.scrollTop-node.clientHeight<28;
     }} tabIndex={0} role="log" aria-label={ask?"Your questions":"Fan messages"} aria-live="polite">
       {ask?<>{!answers.length&&<div className="assistant">
-        <p>Ask a question about this match</p>
-        {['Who’s the top scorer?','What’s the partnership?',data.match.first?'What is India’s score?':'What happened last over?'].map(q=><button className="suggestion" key={q} onClick={()=>send(q)} disabled={!live||busy}>{q}<ArrowRight size={15}/></button>)}</div>}
+        <p>Answers from the live scorecard</p>
+        {['Who’s the top scorer?','What’s the partnership?',data.match.first?'What’s the required run rate?':'What happened last over?'].map(q=><button className="suggestion" key={q} onClick={()=>send(q)} disabled={!live||busy}>{q}<ArrowRight size={15}/></button>)}</div>}
         {answers.map((a,i)=><div key={i} className="exchange"><div>{a.q}</div><p>{a.answer}</p><small>{a.supported?(a.source==='gemini'?'AI + scorecard':'Scorecard'):'Outside match data'} · Match {a.round} · Ball #{a.seq}</small></div>)}
       </>:data.chat.length?data.chat.map(c=><div key={c.id} className={'message '+(user?.id===c.userId?'own':'')}><b>{c.name}</b><small>{new Date(c.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</small><p>{c.text}</p></div>):<div className="assistant"><div className="spark"><MessagesSquare/></div><h3>Start the conversation</h3><p>Cheer for a team or call the next shot.</p></div>}
       {busy&&<p className="note">{ask?'Checking the scorecard…':'Checking your message…'}</p>}
@@ -175,7 +175,7 @@ function App(){
   useEffect(()=>{
     const theme=dark?'dark':'light';
     document.documentElement.dataset.theme=theme;
-    document.querySelector('meta[name=theme-color]').content=dark?'#0c1322':'#f3f5f9';
+    document.querySelector('meta[name=theme-color]').content=dark?'#0f1515':'#f5f6f4';
     localStorage.setItem('theme',theme);
   },[dark]);
   const ready=!!data;
@@ -184,7 +184,7 @@ function App(){
     const observer=new IntersectionObserver(([entry])=>{
       setAway(entry.boundingClientRect.height>0 && entry.boundingClientRect.bottom<=0);
     });
-    observer.observe(document.querySelector('.hero-main'));
+    observer.observe(document.querySelector('.hero'));
     return ()=>observer.disconnect();
   },[ready]);
   useEffect(()=>{
@@ -231,15 +231,15 @@ function App(){
     setPage(where);
   }
   const live=status==='Live';
-  const mobileNav=[['match','Match',Radio],['predict','Predict',Target],['ask','Ask',Sparkles],['chat','Chat',MessagesSquare]];
+  const mobileNav=[['match','Match',Radio],['predict','Predict',Target],['ask','Ask',MessageCircleQuestion],['chat','Chat',MessagesSquare]];
   return <>
     <a href="#match-content" className="skip">Skip to match</a>
     <header><div className="wrap header">
-      <button className="brand" onClick={()=>visit('match')} translate="no"><img src="/icon.svg" width="42" height="36" alt=""/>Krikbuzz</button>
+      <button className="brand" onClick={()=>visit('match')} translate="no"><img src="/icon.svg" width="36" height="36" alt=""/>Krikbuzz</button>
       <nav aria-label="Match navigation">
-        <button className="active" onClick={()=>visit('match')}><Radio/>Match centre</button>
-        <button onClick={()=>open('leaders')}><Trophy/>Leaderboard</button>
-        <button onClick={()=>visit('chat')} disabled={!data}><MessagesSquare/>Fan chat</button>
+        <button className="active" onClick={()=>visit('match')}>Match centre</button>
+        <button onClick={()=>open('leaders')}>Leaderboard</button>
+        <button onClick={()=>visit('chat')} disabled={!data}>Fan chat</button>
       </nav>
       <div className="actions">
         <button className="icon mobile" aria-label="Leaderboard" onClick={()=>open('leaders')}><Trophy/></button>
@@ -256,19 +256,19 @@ function App(){
       </div>
       <main className="wrap layout" id="match-content" tabIndex={-1}>
         <h1 className="sr-only">Krikbuzz Live · India vs Australia T10</h1>
-        <div className="left" id="live">
+        <div className="scoreboard" id="live">
           {!live&&<div className="offline" role="status">Showing saved score · {status} · Updates paused</div>}
-          <div className="scoreboard">
-            <Hero s={data.match} status={status}/>
-            <OnField s={data.match}/>
-          </div>
+          <Hero s={data.match} status={status}/>
+          <OnField s={data.match}/>
+        </div>
+        <div className="left">
           <Feed data={data} open={open}/>
         </div>
         <aside aria-label="Participate">
           <Predict s={data.match} user={user} board={data.leaderboard} open={open} live={live}/>
           {page==='predict'&&data.match.nextOver?.innings===data.match.innings&&<RecentOvers s={data.match}/>}
           <Talk data={data} user={user} open={open} mode={mode} visible={page==='ask'||page==='chat'} setMode={switchTalk} live={live}/>
-          <button className="boardlink card" onClick={()=>open('leaders')}><Trophy size={20}/>View leaderboard<ChevronRight size={18}/></button>
+          <button className="boardlink card" onClick={()=>open('leaders')}><Trophy size={18}/>Leaderboard<ChevronRight size={17}/></button>
         </aside>
       </main>
       <nav className="bottom" aria-label="Match navigation">{mobileNav.map(([value,label,Icon])=>

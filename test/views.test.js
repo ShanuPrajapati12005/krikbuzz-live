@@ -50,3 +50,18 @@ test('chase compares both innings at the same legal ball and renders a final res
   for(let n=0;n<9;n++)db.deliver(6);
   assert.match(render(OnField,{s:db.state()}),/Australia won by 10 wickets/);
 });
+
+test('over review handles a maiden, a wicket and a chase won on a wide',t=>{
+  const db=openStore(':memory:');
+  t.after(()=>db.close());
+  for(const x of [...Array(6).fill(0),'W',...Array(53).fill(0)])db.deliver(x);
+  const first=render(Hero,{s:db.state(),status:'Live'});
+  assert.match(first,/Over 1, 0 runs, 0 wickets/);
+  assert.match(first,/Over 2, 0 runs, 1 wicket"/);
+  assert.doesNotMatch(first,/NaN|Infinity/);
+  db.deliver('Wd');
+  const final=render(Hero,{s:db.state(),status:'Live'});
+  assert.match(final,/Over 1, 1 run, 0 wickets/);
+  assert.match(final,/aria-label="Wide"/);
+  assert.doesNotMatch(final,/emptyball/);
+});

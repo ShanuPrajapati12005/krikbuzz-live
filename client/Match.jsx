@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {Tabs} from '@base-ui/react/tabs';
 import {RunGraph} from './MatchPulse.jsx';
-import {ArrowRight,ArrowUp,ChartNoAxesColumn,ChevronDown,Clock3,RotateCcw,Sparkles,Zap} from 'lucide-react';
+import {ArrowRight,ArrowUp,ChevronDown,Clock3,RotateCcw,Bookmark} from 'lucide-react';
 
 function Flag({code}){
   return <svg className="flag" viewBox="0 0 36 24" aria-hidden="true">{code==='IND'?<>
@@ -29,12 +29,55 @@ function situation(s) {
   return 'Australia need '+need+(need===1?' run':' runs')+' from '+balls;
 }
 
+const teamName={IND:'India',AUS:'Australia'};
+
+function OverExplorer({s}) {
+  const [review,setReview]=useState(null);
+  const overs=s.thisOver.length?[...s.overTotals,{
+    runs:s.overRuns,wickets:s.thisOver.filter(x=>x==='W').length,balls:s.thisOver,
+  }]:s.overTotals;
+  const last=overs.length-1;
+  const focus=review??last;
+  const selected=overs[focus]??{runs:0,wickets:0,balls:[]};
+  const legal=selected.balls.filter(x=>x!=='Wd'&&x!=='Nb').length;
+  const scale=Math.max(12,...overs.map(o=>o.runs));
+  function select(i) {
+    setReview(i===last||i===review?null:i);
+  }
+  return <section className="explorer" aria-label={'Runs by over for '+teamName[s.team]}>
+    <div className="graph-title">
+      <h2>Runs by over</h2><span><i/>Wicket</span>
+    </div>
+    <div className="overs" role="group" aria-label="Select an over to review its deliveries">
+      {Array.from({length:s.oversLimit},(_,i)=>{
+        const over=overs[i];
+        const label='Over '+(i+1);
+        const description=over
+          ?label+', '+over.runs+(over.runs===1?' run, ':' runs, ')+over.wickets+(over.wickets===1?' wicket':' wickets')
+          :label+', not played';
+        return <div className="over-column" key={i}>
+          <span className="track" aria-hidden="true">
+            {over&&<span className="bar" style={{height:Math.max(3,over.runs/scale*75)+'%'}}>
+              <b>{over.runs}{over.wickets>0&&<i/>}</b>
+            </span>}
+          </span>
+          <button disabled={!over} aria-label={description} title={description}
+            aria-pressed={i===focus} onClick={()=>select(i)}>{i+1}</button>
+        </div>;
+      })}
+    </div>
+    <div className="overstrip">
+      <span>{review!==null?'Over '+(review+1):s.thisOver.length||last<0?'This over':'Last over'}</span>
+      <div>{selected.balls.map((x,i)=><Ball key={focus+'-'+i} x={x} small/>)}
+        {!s.finished&&Array.from({length:6-legal},(_,i)=><i className="emptyball" key={'e'+i}/>)}
+      </div>
+      {review!==null?<button className="latest-over" onClick={()=>setReview(null)}>Latest <ArrowRight size={14}/></button>:
+        <b>{selected.runs} {selected.runs===1?'run':'runs'}</b>}
+    </div>
+  </section>;
+}
+
 export function Hero({s,status}) {
-  const last=s.overTotals.at(-1);
-  const showPrev=last && !s.thisOver.length;
-  const strip=showPrev?last.balls:s.thisOver;
-  const runs=showPrev?last.runs:s.overRuns;
-  const vacancies=s.finished?0:6-strip.filter(x=>x!=='Wd'&&x!=='Nb').length;
   const needed=s.first && !s.finished && (s.first.runs+1-s.runs)*6/(s.oversLimit*6-s.legalBalls);
   return <section className="hero" aria-label="Live scoreboard">
     <div className="hero-main">
@@ -42,9 +85,9 @@ export function Hero({s,status}) {
         <span>T10</span><span>{s.innings===1?'1st':'2nd'} innings</span><span>Demo #{s.round}</span>
       </div>
       <div className="score" aria-live="polite" aria-atomic="true">
-        <Flag code={s.team}/><b>{s.team}</b><strong>{s.runs}/{s.wickets}</strong><span>({s.overs} ov)</span>
+        <Flag code={s.team}/><b>{teamName[s.team]}</b><strong>{s.runs}/{s.wickets}</strong><span>({s.overs} ov)</span>
       </div>
-      <div className="opposition"><Flag code={s.opponent}/><b>{s.opponent}</b>
+      <div className="opposition"><Flag code={s.opponent}/><b>{teamName[s.opponent]}</b>
         {s.first?<><strong>{s.first.runs}/{s.first.wickets}</strong><span>({s.first.overs} ov)</span></>:<span>Yet to bat</span>}
       </div>
       <p className="equation">{s.lastResult&&!s.first&&s.legalBalls<6&&!s.finished?'Last match · '+s.lastResult.result:situation(s)}</p>
@@ -54,13 +97,7 @@ export function Hero({s,status}) {
         {s.first&&!s.finished&&<span>Target <b>{s.first.runs+1}</b></span>}
       </div>
     </div>
-    <div className="overstrip">
-      <span>{showPrev?'Last over':'This over'}</span>
-      <div>{strip.map((x,i)=><Ball key={s.seq-strip.length+i} x={x} small/>)}
-        {Array.from({length:vacancies},(_,i)=><i className="emptyball" key={'e'+i}/>)}
-      </div>
-      <b>{runs} {runs===1?'run':'runs'}</b>
-    </div>
+    <OverExplorer key={s.round+'-'+s.innings} s={s}/>
   </section>;
 }
 
@@ -114,17 +151,24 @@ function Commentary({s,balls}) {
   }
   return <>
     <div ref={heading} data-seq={s.seq} className="feed-title" role="group" aria-label="Filter commentary">
+      <h2>Ball by ball</h2>
       {['All balls','Boundaries','Wickets'].map(name=><button key={name} aria-pressed={filter===name}
         onClick={()=>{setFilter(name);setLimit(12);hold(null);}}>{name}</button>)}
     </div>
     {unseen>0&&<div className="new-balls"><button onClick={resume}><ArrowUp size={15}/>{unseen} new {unseen===1?'delivery':'deliveries'}</button></div>}
     {!shown.length&&<p className="empty">{filter==='All balls'?'Waiting for the first ball…':'No '+filter.toLowerCase()+' yet in this match.'}</p>}
-    <div className="deliveries">{shown.slice(0,limit).map((b,i)=><article key={b.seq} className={'delivery '+(!i&&through===null?'new':'')}>
+    <div className="deliveries">{shown.slice(0,limit).map((b,i)=><div key={b.seq}>
+      {filter==='All balls'&&b.overEnd&&<div className="over-end">
+        <b>{b.inningsEnd?'End of innings':'End of over '+b.over}</b>
+        <span>{b.overRuns} {b.overRuns===1?'run':'runs'}</span>
+        <strong>{b.team} {b.score.runs}/{b.score.wickets}</strong>
+      </div>}
+      <article className={'delivery '+(!i&&through===null?'new':'')}>
       <div className="stamp"><b>{b.label}</b><small>{b.team}</small></div>
       <Ball x={b.outcome}/>
-      <div className="play"><b>{b.bowler} to {b.batter}</b><p>{b.source==='gemini'&&<Sparkles size={13} aria-label="AI commentary"/>}{b.commentary}</p></div>
-      <div className="tally"><b>{b.score.runs}/{b.score.wickets}</b><small>{b.overEnd?'End of over':new Date(b.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</small></div>
-    </article>)}</div>
+      <div className="play"><b>{b.bowler} to {b.batter}</b><p>{b.commentary}{b.source==='gemini'&&<small className="credit">AI</small>}</p></div>
+      <div className="tally"><b>{b.score.runs}/{b.score.wickets}</b><small>{new Date(b.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</small></div>
+    </article></div>)}</div>
     {limit<shown.length&&<button className="more" onClick={()=>setLimit(l=>l+15)}>Earlier deliveries <ChevronDown size={16}/></button>}
   </>;
 }
@@ -144,14 +188,9 @@ function Scorecard({s}) {
   </div>;
 }
 function Insights({s,recap}) {
-  const overs=s.finished||!s.thisOver.length?s.overTotals:[...s.overTotals,{runs:s.overRuns,wickets:s.thisOver.filter(x=>x==='W').length}];
-  const max=Math.max(12,...overs.map(x=>x.runs));
   return <div className="inner">
     <RunGraph s={s}/>
-    <h2><ChartNoAxesColumn/>Runs per over · {s.team}</h2>
-    <div className="chart">{Array.from({length:s.oversLimit},(_,i)=><div key={i}><div className={i===overs.length-1?'column current':'column'} style={{height:(overs[i]?.runs||0)*75/max+'%'}}><span>{overs[i]?.runs}{overs[i]?.wickets>0?<em> •</em>:''}</span></div><small>{i+1}</small></div>)}</div>
-    <p className="note">Over number · Red dot marks an over with a wicket.</p>
-    <h2><Zap/>Innings highlights</h2>
+    <h2><Bookmark/>Innings highlights</h2>
     {recap?<><p>Match {recap.round} · Innings {recap.innings} · {recap.source==='gemini'?'AI recap':'Scorecard recap'}</p><p>{recap.title}</p>{recap.highlights.map(h=><p className="highlight" key={h.seq}><b>{h.label}</b> {h.text}</p>)}</>:<p className="note">Three highlights will appear after the first innings.</p>}
   </div>;
 }

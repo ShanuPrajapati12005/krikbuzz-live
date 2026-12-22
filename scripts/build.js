@@ -6,7 +6,7 @@ await cp('public','dist',{recursive:true});
 const result = await build({
   entryPoints: ['client/app.jsx'], outfile: 'dist/app.js',
   loader: {'.woff2':'file', '.woff':'file'}, assetNames:'[name]',
-  external:['/stadium.webp'], bundle:true, minify:true, metafile:true, jsx:'automatic', target:'es2022',
+  bundle:true, minify:true, metafile:true, jsx:'automatic', target:'es2022',
   define:{'process.env.NODE_ENV':'"production"'},
 });
 const files = [

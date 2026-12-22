@@ -56,9 +56,9 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 | Area | Current evidence |
 | --- | --- |
 | Auth, roles, scoring, chat, predictions, leaderboard, replay | Local server routes implemented. Integration tests exercise the actual HTTP and WS handlers using local IPC. |
-| Realtime | Fresh-install run with 50 simultaneous sockets and 250 timed deliveries reached p95 26 ms and max 28 ms on Windows IPC. An independent test recovered 208 deliveries across a round change. The localhost TCP probe measured p95 26 ms and max 29 ms on 250 deliveries across 50 sockets. Public internet latency remains unmeasured. |
+| Realtime | Fresh-install run with 50 simultaneous sockets and 250 timed deliveries reached p95 26 ms and max 28 ms on Windows IPC. An independent test recovered 208 deliveries across a round change. The latest localhost TCP probe measured p95 17 ms and max 18 ms on 250 deliveries across 50 sockets. One client rejoined after missing three deliveries and received the next live ball. Public internet latency remains unmeasured. |
 | AI | Provider integration with schema-constrained choices, scorecard fallback and mock tests. Live Gemini calls and quota need verification. |
-| UI | The match centre includes a live player strip, comparison graph, match recap and pick history. React rendering tests cover both innings. Chrome checks cover mobile navigation, keyboard focus, prediction scoring, Q&A, chat and offline replay. |
+| UI | The match centre includes an interactive over chart, live player strip, innings comparison, match recap and pick history. React rendering tests cover both innings. Chrome checks cover mobile navigation, keyboard focus, prediction scoring, Q&A, chat and offline replay. |
 | Extras | Innings highlights, voice input where supported, cached last score and browser notifications while connected. Closed-tab push and Redis scale-out remain open. |
 | Deployment | Container build recipe included. Public preview, container run and incognito checks pending. |
 
@@ -66,7 +66,8 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 
 - On phones, switch between **Match**, **Predict**, **Ask** and **Chat**. The smaller score at the top returns you to the full match. Tap the trophy for standings.
 - While reading older commentary, use the new deliveries button to jump back to the latest ball. **Catch up** holds the last 12 deliveries of the current innings still while the match continues.
-- The moon button switches to dark mode. The bell requests wicket notifications. The scoreboard uses a generated stadium image. All players and match events are simulated.
+- Select a bar in **Runs by over** to see that over's deliveries. A red dot marks an over with a wicket. The score stays live while you review a previous over. Select **Latest** to return. **Wd** is a wide and **Nb** is a no-ball.
+- The moon button switches to dark mode. The bell requests wicket notifications. All players and match events are simulated.
 
 ## Run in a container
 
@@ -95,7 +96,9 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | --- | --- | --- |
 | ChatGPT / Codex | Brief review, API design, first implementation, test cases, UI draft and documentation | Reviewed the round rules and translated the rubric into tests. Local socket test exposed the Windows pending-connection limit. Staggered connection setup, then timed the full group. Real provider checks pending. |
 | ChatGPT / Codex, 22 Dec | Mobile navigation, score hierarchy, light and dark themes, Base UI tabs and browser tests. Consulted Taste Skill and Vercel web interface guidance. | Inspected Chrome screenshots. Fixed focus restoration and accessible names flagged during browser checks. |
-| OpenAI image generation | Created the fictional stadium backdrop in `public/stadium.webp`. | Converted to WebP and checked that the asset is available offline. |
+| OpenAI image generation | Created a stadium backdrop for the first design. | Removed the image from the build and offline cache when the over chart replaced it. |
+| ChatGPT / Codex, 22 Dec | Reviewed the ChaiUI page layout and built a custom scoreboard, over selector and end-of-over commentary rows. | Tested over selection by keyboard and pointer, live updates during review, a change of innings and accessible labels in Chrome. |
+| ChatGPT / Codex, 22 Dec | Changed commentary to request a fresh choice for every live ball and restricted unsupported questions. | Simulated out-of-order replies, rate limits and irrelevant model selections. Live credentials are still required. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).
