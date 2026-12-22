@@ -18,3 +18,9 @@ self.addEventListener('notificationclick',event=>{
   event.notification.close();
   event.waitUntil(clients.matchAll({type:'window'}).then(tabs=>tabs[0]?.focus()||clients.openWindow('/')));
 });
+
+self.addEventListener('push',event=>{
+  if(!event.data)return;
+  const {title,body,tag}=event.data.json();
+  event.waitUntil(self.registration.showNotification(title,{body,tag,icon:'/icon.svg'}));
+});

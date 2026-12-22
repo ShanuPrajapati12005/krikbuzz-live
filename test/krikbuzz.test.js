@@ -271,3 +271,10 @@ test('a commentary revision is persisted and broadcast against its own seq, even
   assert.match(balls[0].commentary,/6\/0/);
   assert.match(balls[1].commentary,/12\/0/);
 });
+
+test('web push discovery exposes only a public key and rejects unknown destinations',async t=>{
+  const notifications={publicKey:'fixture',privateKey:'not-a-real-key'};
+  const {api}=await setup(t,{notifications});
+  assert.deepEqual(await api(match+'push'),{publicKey:'fixture'});
+  await api(match+'push',{subscription:{endpoint:'https://example.test/test'}},null,400);
+});

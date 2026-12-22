@@ -1,3 +1,4 @@
+import {validateSubscription} from './push.js';
 import express from 'express';
 import { createServer } from 'node:http';
 import { openStore, check } from './store.js';
@@ -29,7 +30,7 @@ function credentials(body) {
   return {email,password:body.password};
 }
 
-export async function createApp({path=':memory:', interval=2700, seed=true, ai=makeAI(), admin, proxy=false}={}) {
+export async function createApp({path=':memory:', interval=2700, seed=true, ai=makeAI(), admin, proxy=false,publisher,notifications}={}) {
   const store = openStore(path);
   if (admin) {
     const creds=credentials(admin);
@@ -43,7 +44,7 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   }
   const app=express();
   const server=createServer(app);
-  const hub=createHub(server,store,screenState);
+  const hub=createHub(server,store,screenState,{publish:publisher?.publish});
   function screenState() {
     const match=publicMatch(store.state());
     return {
@@ -75,6 +76,9 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
     if (b.overEnd) update.leaderboard = store.leaders();
     if (b.inningsEnd) update.recap = store.recap();
     hub.broadcast(update);
+    if(b.wicket&&notifications)setImmediate(()=>{
+      if(!stopped)void notifications.wicket(store,b).catch(()=>console.warn('Wicket notification failed.'));
+    });
     if (ai.enabled) void enrich(event).catch(()=>console.warn('Optional commentary update failed.'));
     return b;
   }
@@ -118,6 +122,16 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
     const balls=innings===2 ? store.inningsBalls(round,1) : [];
     balls.push(...store.inningsBalls(round,innings));
     res.json({...state, balls});
+  });
+  router.get('/push',(req,res)=>res.json({publicKey:notifications?.publicKey??null}));
+  router.post('/push',throttle(10,60000),(req,res)=>{
+    const sub=validateSubscription(req.body?.subscription);
+    if(req.body.enabled===false)store.forget(sub);
+    else {
+      check(notifications,503,'Background alerts are not configured.');
+      store.subscribe(sub);
+    }
+    res.json({ok:true});
   });
   router.get('/balls',(req,res)=>{
     let since=cursor(req.query.since);
@@ -173,7 +187,7 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
     res.status(status).json({error:err.type?'Invalid request body.':err.status?err.message:'Server error.'});
   });
   return {server,store,tick,hub,async close(){
-    stopped=true;clearInterval(timer);hub.close();
+    stopped=true;clearInterval(timer);hub.close();publisher?.close();
     server.closeAllConnections();
     await new Promise(resolve=>server.close(resolve));
     store.close();

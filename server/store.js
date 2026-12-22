@@ -15,10 +15,10 @@ async function passwordHash(password,salt) {
   return derive(password, salt, 64, {N:32768, r:8, p:3, maxmem:64*1024*1024});
 }
 
-export function openStore(path) {
-  mkdirSync(dirname(path), {recursive:true});
-  const db = new DatabaseSync(path);
-  db.exec(`
+export function openStore(path,readOnly=false) {
+  if(!readOnly)mkdirSync(dirname(path), {recursive:true});
+  const db = new DatabaseSync(path,{readOnly});
+  if(!readOnly)db.exec(`
     PRAGMA journal_mode=WAL;
     PRAGMA busy_timeout=3000;
     PRAGMA foreign_keys=ON;
@@ -37,6 +37,8 @@ export function openStore(path) {
     CREATE INDEX IF NOT EXISTS settle ON predictions(round,innings,over);
     CREATE TABLE IF NOT EXISTS chat(
       id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users, text TEXT NOT NULL, ts INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS push_subscriptions(
+      endpoint TEXT PRIMARY KEY, auth TEXT NOT NULL, p256dh TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS recaps(round INTEGER,innings INTEGER, summary TEXT, PRIMARY KEY(round, innings));
   `);
   const statements = new Map();
@@ -49,7 +51,15 @@ export function openStore(path) {
     try { const result = fn(); db.exec('COMMIT'); return result; }
     catch (error) { db.exec('ROLLBACK'); throw error; }
   }
-  sql("INSERT OR IGNORE INTO matches VALUES ('demo',?)").run(JSON.stringify(newMatch()));
+  // Pin the replay tail and its browser snapshot to one WAL read transaction.
+  function replayPage(after,snapshot) {
+    db.exec('BEGIN');
+    try {
+      const rows=balls(after,100);
+      return {rows,sync:!rows.length&&snapshot?snapshot():null};
+    } finally {db.exec('ROLLBACK');}
+  }
+  if(!readOnly)sql("INSERT OR IGNORE INTO matches VALUES ('demo',?)").run(JSON.stringify(newMatch()));
   function state() { return JSON.parse(sql("SELECT state FROM matches WHERE id='demo'").get().state); }
   function save(s) { sql("UPDATE matches SET state=? WHERE id='demo'").run(JSON.stringify(s)); }
   const read = row => JSON.parse(row.payload);
@@ -106,6 +116,16 @@ export function openStore(path) {
   function picks(uid) {
     return sql('SELECT round, innings, over, bucket, points, actual FROM predictions WHERE uid=? ORDER BY round DESC,innings DESC,over DESC LIMIT 10').all(uid);
   }
+  function subscribe({endpoint,keys}){
+    const row=sql('INSERT OR IGNORE INTO push_subscriptions VALUES (?,?,?)').run(endpoint,keys.auth,keys.p256dh);
+    check(row.changes||sql('SELECT 1 FROM push_subscriptions WHERE endpoint=? AND auth=? AND p256dh=?').get(endpoint,keys.auth,keys.p256dh),409,'Refresh the browser subscription.');
+  }
+  function forget({endpoint,keys}){
+    if(db.isOpen)sql('DELETE FROM push_subscriptions WHERE endpoint=? AND auth=?').run(endpoint,keys.auth);
+  }
+  function subscriptions(){
+    return sql('SELECT * FROM push_subscriptions').all().map(({endpoint,auth,p256dh})=>({endpoint,keys:{auth,p256dh}}));
+  }
   function participation() {
     const next=market(state());
     const picks=next?sql('SELECT bucket,COUNT(*) AS votes FROM predictions WHERE round=? AND innings=? AND over=? GROUP BY bucket')
@@ -149,6 +169,6 @@ export function openStore(path) {
     return sql('SELECT id,email,name,role FROM sessions JOIN users ON users.id=uid WHERE digest=? AND expires>?').get(tokenHash(token),Date.now());
   }
   function logout(token) { sql('DELETE FROM sessions WHERE digest=?').run(tokenHash(token)); }
-  return {state,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
+  return {state,replayPage,subscribe,forget,subscriptions,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
     register,login,issue,session,logout,userByEmail,close:()=>db.close()};
 }

@@ -1,3 +1,4 @@
+import {setWicketAlerts} from './alerts.js';
 import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,LogOut,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
@@ -188,7 +189,7 @@ function Board({rows,user}){
 }
 function App(){
   const {data,status,caught}=useLive();
-  const [modal,open]=useState(''),[user,setUser]=useState(null),[mode,setMode]=useState('ask'),[alerts,setAlerts]=useState(localStorage.getItem('alerts')==='on'),[notice,tell]=useState('');
+  const [modal,open]=useState(''),[user,setUser]=useState(null),[mode,setMode]=useState('ask'),[alerts,setAlerts]=useState(['on','push'].includes(localStorage.getItem('alerts'))),[notice,tell]=useState('');
   const close=()=>open('');
   const [page,setPage]=useState('match'),[away,setAway]=useState(false);
   const [dark,setDark]=useState(()=>localStorage.getItem('theme')==='dark');
@@ -226,12 +227,14 @@ function App(){
   async function signOut(){
     try{await api('/api/auth/logout',{});}catch{}localStorage.removeItem('token');setUser(null);close();
   }
+  const [alertsBusy,pendingAlerts]=useState(false);
   async function toggleAlerts(){
-    if(!alerts&&(!('Notification'in window)||!navigator.serviceWorker||await Notification.requestPermission()!=='granted')){
-      tell('Wicket alerts require notification permission and a secure browser.');return;
+    pendingAlerts(true);
+    try{tell(await setWicketAlerts(!alerts));}catch(e){tell(e.message);}
+    finally{
+      setAlerts(['on','push'].includes(localStorage.getItem('alerts')));
+      pendingAlerts(false);
     }
-    localStorage.setItem('alerts',alerts?'off':'on');setAlerts(!alerts);
-    tell(alerts?'Wicket alerts off':'Wicket alerts on while this tab is connected.');
   }
   function visit(where) {
     const mobile=matchMedia('(max-width: 850px)').matches;
@@ -264,7 +267,7 @@ function App(){
       <div className="actions">
         <button className="icon mobile" aria-label="Leaderboard" onClick={()=>open('leaders')}><Trophy/></button>
         <button className="icon" title={dark?'Light mode':'Dark mode'} aria-label={dark?'Light mode':'Dark mode'} onClick={()=>setDark(v=>!v)}>{dark?<Sun/>:<Moon/>}</button>
-        <button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>
+        <button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>
         <button title={user?.role==='admin'?'Admin panel':undefined} className="login" onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.role==='admin'?'Admin panel':user?.name||'Sign in'}</span>
           {user&&<b aria-hidden="true">{user.name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()}</b>}</button>
       </div>

@@ -8,10 +8,11 @@ export function cursor(value) {
 }
 export function publicMatch(s) { return {...s, nextOver:market(s)}; }
 
-export function createHub(server,store,screenState) {
+export function createHub(server,store,screenState,{publish,available=()=>true}={}) {
   const hub = new WebSocketServer({noServer:true, maxPayload:2048, perMessageDeflate:false});
   const ready = ws=>ws.readyState===WebSocket.OPEN;
   server.on('upgrade',(request,socket,head)=>{
+    if(!available()){socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');return;}
     let since, wantsSync;
     try {
       const url = new URL(request.url,'http://localhost');
@@ -32,12 +33,12 @@ export function createHub(server,store,screenState) {
       const pump = ()=>{
         if (!ready(ws)) return;
         if (ws.bufferedAmount > 512*1024) { setTimeout(pump,30).unref(); return; }
-        const pending = store.balls(ws.cursor,100);
+        const {rows:pending,sync}=store.replayPage(ws.cursor,wantsSync?screenState:null);
         if (!pending.length) {
           // This transition has no await. A live tick cannot slip between reading the log and switching modes.
           // The optional browser-only marker contains the authoritative state at this exact cursor.
           // Standard /ws consumers keep receiving just the original messages.
-          if (wantsSync) ws.send(JSON.stringify({type:'sync', ...screenState()}));
+          if (sync) ws.send(JSON.stringify({type:'sync', ...sync}));
           ws.replaying=false;
           return;
         }
@@ -52,6 +53,7 @@ export function createHub(server,store,screenState) {
   });
   function broadcast(message) {
     const data = JSON.stringify(message);
+    publish?.(data);
     for (const ws of hub.clients) {
       if (!ready(ws) || ws.replaying) continue;
       if (ws.bufferedAmount > 1024*1024) {ws.terminate(); continue;}
@@ -70,7 +72,11 @@ export function createHub(server,store,screenState) {
     }
   },20000);
   ping.unref();
-  return {broadcast, count:()=>hub.clients.size, close(){
+  // A disconnected subscriber cannot serve live sockets. Reconnect through the log.
+  function resync(through=Infinity) {
+    for(const ws of hub.clients) if(ready(ws)&&!ws.replaying&&ws.cursor<through)ws.close(1013,'Reconnect for replay');
+  }
+  return {broadcast,resync,count:()=>hub.clients.size, close(){
     clearInterval(ping);
     for (const ws of hub.clients) ws.terminate();
     hub.close();

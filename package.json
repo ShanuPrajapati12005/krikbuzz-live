@@ -11,11 +11,16 @@
     "start": "node --env-file-if-exists=.env server/index.js",
     "dev": "npm run build && npm start",
     "test": "node --test test/*.test.js",
+    "setup:local": "node scripts/setup-local.js",
+    "gateway": "node --env-file-if-exists=.env server/gateway.js",
+    "test:redis": "node --env-file-if-exists=.env scripts/probe-redis.js",
     "test:live": "node scripts/probe.js",
     "test:ui": "node scripts/build.js && node test/browser.js"
   },
   "dependencies": {
     "express": "5.3.0",
+    "redis": "^5.12.5",
+    "web-push": "^3.6.7",
     "ws": "8.23.2"
   },
   "devDependencies": {
