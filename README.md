@@ -82,14 +82,14 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 
 ## Following a match
 
-- Select a match above the live score, or open **All matches** for upcoming rounds and results. A result opens its highlights and every delivery. The selected match streams over WebSocket. The other score refreshes every 5.5 seconds.
+- On a phone, tap **Matches** in the header to switch games, see upcoming rounds or open results. On desktop use the match strip or **All matches**. A result opens its highlights and every delivery. The selected match streams over WebSocket. The other score refreshes every 5.5 seconds.
 - Open **Insights** to see momentum and the win estimate. Use **View ball on pitch map** to inspect the biggest change. Filter the wagon wheel by batter or the pitch map by bowler. Coordinates are simulated. Select a name under **Players** for current figures and recent form.
 - Switch **हिंदी** on the commentary feed for factual Hindi lines generated from stored deliveries. Use **Find key moments with AI** inside **Catch up** to request a ranked recap. The screen labels scorecard fallbacks separately.
 - In **Fan chat**, vote once per round and react once per ball. Changing your choice replaces it. The profile shows prediction streaks and badges. The trophy opens all-time and seven-day standings.
-- On phones, switch between **Match**, **Predict**, **Ask** and **Chat**. The smaller score at the top returns you to the full match. Tap the trophy for standings.
+- On phones, tap **Commentary**, **Scorecard**, **Insights** or **Players** above the match to open that view directly. The row stays visible while you scroll. Tap the small score or **Match** to return to the full scoreboard. **Predict**, **Ask**, **Chat** and **Menu** stay at the bottom. **Menu** includes standings, catch-up, prediction rules, profile or sign-in, theme and wicket alerts.
 - While reading older commentary, use the new deliveries button to jump back to the latest ball. **Catch up** holds the last 12 deliveries of the current innings still while the match continues.
 - Select a bar in **Runs by over** to see that over's deliveries. A red dot marks an over with a wicket. The score stays live while you review a previous over. Select **Latest** to return. **Wd** is a wide and **Nb** is a no-ball.
-- The moon button switches to dark mode. The bell requests wicket notifications on `demo`. All players and match events are simulated.
+- On desktop, the moon button switches to dark mode and the bell requests wicket notifications on `demo`. On mobile these controls live in **Menu**. Wicket alerts are available for `demo` only. All players and match events are simulated.
 
 ## Optional second WebSocket hub
 
@@ -131,6 +131,7 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | ChatGPT / Codex, 22 Dec | Fixed input focus, added the admin panel, Redis gateway, push subscriptions, provider probe and recap ranking. | Checked role denials, both themes, simulated disconnections, malformed highlight IDs, Redis 7 CI and five live provider responses. |
 | ChatGPT / Codex, 22 Dec | Built the second simulation, archive, per-match fan features, statistical estimate, simulated tracking, player form, Hindi feed and on-demand recap. | Tested migration, isolation, new browser flows and replay without poll data. Gemini sometimes timed out during the local socket test. Score updates continued independently. |
 | ChatGPT / Codex, 22 Dec | Restored the original stadium artwork and blue cricket-ball logo. Updated both themes, the over chart and ball markers. | Checked mobile and desktop layouts. Added a browser test for the stadium image with and without a network connection. |
+| ChatGPT / Codex, 22 Dec | Moved phone match sections above the score and added a persistent bottom menu. | Tested 44 px navigation targets, one-tap switching at 320 × 568, sticky score placement, chat clearance and the offline batting table. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).

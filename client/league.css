@@ -74,18 +74,9 @@ summary{cursor:pointer;padding:10px 0;color:var(--brand);font-weight:600}
   .map-content{gap:12px}
 }
 @media(max-width:850px){
-  [data-page]:not([data-page=match]) .strip{display:none}
-  .strip-row a small{display:none}
-  .strip-row,.strip-row a{min-height:44px}
-  .talk:has(.crowd) .stream{height:clamp(130px,100dvh - 540px,410px)}
+  .fan-poll button,.emotes button{min-height:44px}
 }
 @media(max-width:600px){
-  .strip-row{gap:16px}
-  .strip-row a{gap:4px;font-size:12px}
-  .strip-row .flag{width:18px}
-  .strip-row a .flag:nth-of-type(2),.strip-row button span,.strip-row button svg:last-child{display:none}
-  .strip-row button{font-size:12px;text-transform:capitalize;gap:5px}
-  .feed .tabs{gap:12px}
   .feed-title{gap:3px}
   .feed-title button{padding-inline:9px}
   .feed-title .language{margin-left:auto;min-width:47px}
@@ -100,15 +91,10 @@ summary{cursor:pointer;padding:10px 0;color:var(--brand);font-weight:600}
   .team-member{gap:6px}
 }
 @media(max-width:380px){
-  .strip-row{gap:10px}
-  .strip-row a{font-size:11px}
-  .strip-row .flag{display:none}
-  .feed .tabs{gap:9px}
-  .feed .tabs button{font-size:11.5px}
   .feed-title button{padding-inline:6px}
   .feed-title .language{min-width:42px}
   .numbers{grid-template-columns:repeat(2,1fr)}
   .switch button{font-size:12px}
   .switch .flag{width:17px}
-  .hero .meta{font-size:10.5px}
+  .hero .meta{font-size:11px}
 }

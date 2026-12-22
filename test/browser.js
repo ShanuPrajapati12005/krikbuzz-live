@@ -22,6 +22,7 @@ try{
   const find=selector=>page.locator(selector);
   const click=selector=>find(selector).click();
   const nav=name=>find('.bottom').getByRole('button',{name,exact:true}).click();
+  const section=name=>find('.match-views').getByRole('button',{name,exact:true}).click();
   async function checkFocus(){
     for(const input of await find('.auth input').all()){
       const box=await input.boundingBox();
@@ -98,7 +99,45 @@ try{
   for(const width of [1201,1080,920,851,820,581,390,320]){
     await page.setViewportSize({width,height:800});
     await inspect('width-'+width);
+    if(width<=850){
+      for(const button of await find('.match-views button, .bottom button').all()){
+        const box=await button.boundingBox();
+        assert.ok(box.height>=44&&box.width>=44&&box.y>=0&&box.y+box.height<=800,await button.innerText());
+      }
+    }
   }
+  await page.setViewportSize({width:320,height:568});
+  const atTop=async(selector)=>{
+    const box=await find(selector).first().boundingBox();
+    assert.equal(await page.evaluate(()=>window.scrollY),0);
+    assert.ok(box&&box.y>0&&box.y+box.height<=page.viewportSize().height-70,selector+' immediately visible');
+    assert.equal(await find('.hero').isVisible(),false);
+  };
+  await page.evaluate(()=>scrollTo(0,750));
+  await find('.dock.away').waitFor();
+  const sticky=await find('.match-views').boundingBox();
+  assert.equal(sticky.y,0);
+  assert.ok((await find('.compact').boundingBox()).y>=sticky.height);
+  await inspect('scrolled-phone');
+  await section('Scorecard');
+  await atTop('table thead');
+  await inspect('small-scorecard',true);
+  await page.evaluate(()=>scrollTo(0,500));
+  await section('Insights');
+  await atTop('.chance-values');
+  await inspect('small-insights',true);
+  await nav('Predict');
+  await section('Players');
+  await atTop('.team-member');
+  await section('Commentary');
+  await atTop('.delivery');
+  await inspect('small-commentary',true);
+  await nav('Menu');
+  await find('dialog').getByRole('button',{name:'Leaderboard'}).click();
+  await find('dialog h2').filter({hasText:'Leaderboard'}).waitFor();
+  await page.keyboard.press('Escape');
+  await nav('Match');
+  await page.setViewportSize({width:320,height:800});
   await over2.click();
   await inspect('review-small');
   await click('.latest-over');
@@ -141,6 +180,8 @@ try{
   await find('[name=message]').fill('What a match!');
   await click('.send');
   await find('.message').waitFor();
+  const chatFooter=await find('.talk .safety').boundingBox();
+  assert.ok(chatFooter.y+chatFooter.height<=(await find('.bottom').boundingBox()).y);
   await inspect('chat',true);
   await nav('Ask');
   await inspect('questions');
@@ -160,13 +201,17 @@ try{
   await inspect('chase',true);
   await page.setViewportSize({width:390,height:844});
   await inspect('chase-phone');
-  await page.getByRole('tab',{name:'Scorecard'}).click();
+  await section('Scorecard');
   await click('.inner .textbtn');
   await inspect('first-card',true);
-  await page.getByRole('tab',{name:'Insights'}).click();
+  await section('Insights');
   await inspect('comparison',true);
-  await page.getByRole('tab',{name:'Commentary'}).click();
-  await click('[aria-label="Light mode"]');
+  await section('Commentary');
+  await nav('Menu');
+  await inspect('mobile-menu',true);
+  assert.equal(await find('.menu-list button').count(),7);
+  await click('.menu-theme');
+  await page.keyboard.press('Escape');
   await nav('Ask');
   await inspect('ask-phone');
   await nav('Match');
@@ -175,6 +220,11 @@ try{
   await find('.offline').waitFor();
   await checkStadium();
   await inspect('offline');
+  await section('Scorecard');
+  await atTop('table thead');
+  await find('.compact').getByText(/Offline/).waitFor();
+  await click('.compact');
+  await find('.offline').waitFor();
   app.tick(1);app.tick(2);
   await context.setOffline(false);
   await ready();
@@ -236,7 +286,7 @@ try{
   await click('.language');
   assert.match(await find('.play p').first().innerText(),/[\u0900-\u097F]/);
   await click('.language');
-  await page.getByRole('tab',{name:'Insights'}).click();
+  await section('Insights');
   await find('.map-content').scrollIntoViewIfNeeded();
   await inspect('wagon-phone',true);
   await page.getByRole('button',{name:'Pitch map',exact:true}).click();
@@ -244,7 +294,7 @@ try{
   await click('.swing button');
   await page.waitForFunction(()=>document.activeElement?.classList.contains('tracking'));
   assert.ok(await page.getByLabel('Highlight a delivery').inputValue());
-  await page.getByRole('tab',{name:'Players'}).click();
+  await section('Players');
   assert.equal(await find('.team-member').count(),11);
   await find('.team-member').first().click();
   await inspect('player-phone',true);
@@ -259,7 +309,7 @@ try{
   await nav('Match');
   const second=app.store.forMatch('rivals');
   for(let i=0;i<24&&second.state().round===1;i++)app.tick('W','rivals');
-  await click('.strip-row button');
+  await click('.matches-link');
   await inspect('schedule',true);
   await page.getByRole('button',{name:'Upcoming'}).click();
   assert.equal(await find('.fixture').count(),2);
@@ -268,7 +318,8 @@ try{
   await find('.match-list details').waitFor();
   await inspect('result',true);
   await page.keyboard.press('Escape');
-  await click('.strip-row a[href*="rivals"]');
+  await click('.matches-link');
+  await click('.match-list a[href*="rivals"]');
   await page.waitForURL('**/?match=rivals');
   await ready();
   assert.match(await find('.hero').innerText(),/England/);

@@ -203,13 +203,16 @@ function Insights({s,recap,balls}) {
   </div>;
 }
 
-export function Feed({data,open}) {
+export const matchViews=['Commentary','Scorecard','Insights','Players'];
+
+export function Feed({data,open,view='Commentary',onView}) {
   const {match:s,balls,recap}=data;
   return <section className="card feed" aria-label="Match details">
-    <Tabs.Root defaultValue="Commentary">
+    <Tabs.Root value={view} onValueChange={onView}>
       <div className="feed-head">
+        <h2 className="mobile">{view==='Commentary'?'Ball by ball':view}</h2>
         <Tabs.List className="tabs" aria-label="Match views" activateOnFocus>
-          {['Commentary','Scorecard','Insights','Players'].map(name=><Tabs.Tab key={name} value={name}>{name}</Tabs.Tab>)}
+          {matchViews.map(name=><Tabs.Tab key={name} value={name}>{name}</Tabs.Tab>)}
         </Tabs.List>
         <button title="Catch up" aria-label="Catch up on recent deliveries" className="catch" onClick={()=>open('catch')}><RotateCcw size={16}/><span>Catch up</span></button>
       </div>

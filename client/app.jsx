@@ -1,8 +1,8 @@
 import {setWicketAlerts} from './alerts.js';
 import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,LogOut,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
-import {Hero,Feed,Catchup,CompactScore,RecentOvers} from './Match.jsx';
+import {CalendarDays,ChartNoAxesCombined,ChevronDown,Menu,NotepadText,RotateCcw,TableProperties,UsersRound,ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,LogOut,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
+import {Hero,Feed,Catchup,CompactScore,RecentOvers,matchViews} from './Match.jsx';
 import {Admin} from './Admin.jsx';
 import {History,OnField} from './MatchPulse.jsx';
 import {api,base,useLive,matchId} from './live.js';
@@ -12,6 +12,7 @@ import {MatchStrip,Matches,Profile,Crowd,useSchedule} from './League.jsx';
 import './styles.css';
 import './league.css';
 
+const sectionIcons={Commentary:NotepadText,Scorecard:TableProperties,Insights:ChartNoAxesCombined,Players:UsersRound};
 const picks=['0-5','6-10','11+'];
 const overKey=m=>m&&[m.round,m.innings,m.over].join('-');
 function Predict({s,user,open,live,board}){
@@ -112,6 +113,7 @@ function Talk({data,user,open,mode,setMode,live,visible}){
     try{r.start();listen(true);}catch{fail('Could not start the microphone. Type your question instead.');}
   }
   return <section className="card talk" id="talk" aria-label="Ask and chat">
+    <h2 className="mobile talk-title">{ask?<><MessageCircleQuestion size={19}/>Ask the match</>:<><MessagesSquare size={19}/>Fan chat</>}</h2>
     <div className="tabs"><button className={ask?'active':''} aria-pressed={ask} onClick={()=>setMode('ask')}><MessageCircleQuestion size={17}/>Ask the match</button><button className={!ask?'active':''} aria-pressed={!ask} onClick={()=>setMode('chat')}><MessagesSquare size={17}/>Fan chat</button></div>
     {!ask&&<Crowd key={data.match.round} data={data} user={user} open={open} live={live}/>}
     <div ref={scroll} className="stream" onScroll={e=>{
@@ -173,7 +175,7 @@ function Auth({onUser,close}){
       <small id="demo-note">No email needed. Access ends when you sign out.</small>
     </div>}</>;
 }
-function Modal({close,children,title}){
+function Modal({close,children,title,sheet}){
   const dialog=useRef();
   useLayoutEffect(()=>{
     const d=dialog.current,trigger=document.activeElement;
@@ -183,7 +185,7 @@ function Modal({close,children,title}){
       if(trigger?.isConnected)trigger.focus({preventScroll:true});
     };
   },[]);
-  return <dialog aria-label={title} ref={dialog} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===dialog.current)close();}}>
+  return <dialog className={sheet?'menu-sheet':undefined} aria-label={title} ref={dialog} onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===dialog.current)close();}}>
     <div className="modal"><button className="close" onClick={close} aria-label="Close"><X size={20}/></button>{children}</div>
   </dialog>;
 }
@@ -207,6 +209,7 @@ function App(){
   const [modal,open]=useState(''),[user,setUser]=useState(null),[mode,setMode]=useState('ask'),[alerts,setAlerts]=useState(['on','push'].includes(localStorage.getItem('alerts'))),[notice,tell]=useState('');
   const close=()=>open('');
   const [page,setPage]=useState('match'),[away,setAway]=useState(false);
+  const [view,setView]=useState('Commentary');
   const [dark,setDark]=useState(()=>localStorage.getItem('theme')==='dark');
   useEffect(()=>{
     const theme=dark?'dark':'light';
@@ -251,16 +254,22 @@ function App(){
       pendingAlerts(false);
     }
   }
-  function visit(where) {
+  function visit(where,nextView='Commentary') {
     const mobile=matchMedia('(max-width: 850px)').matches;
     setPage(where);
+    if(where==='details'||where==='match')setView(nextView);
     if(where==='ask'||where==='chat') setMode(where);
-    if(mobile||where==='match') window.scrollTo(0,0);
+    if(!mobile&&where==='match') window.scrollTo(0,0);
     requestAnimationFrame(()=>{
+      if(mobile){
+        window.scrollTo(0,0);
+        document.getElementById('match-content')?.focus({preventScroll:true});
+        return;
+      }
       const panel=document.getElementById(where==='match'?'live':where==='predict'?'predict':'talk');
       if(!panel)return;
-      if(!mobile&&where!=='match')panel.scrollIntoView({block:'nearest'});
-      if(where==='match'||mobile)document.getElementById('match-content')?.focus({preventScroll:true});
+      if(where!=='match')panel.scrollIntoView({block:'nearest'});
+      if(where==='match')document.getElementById('match-content')?.focus({preventScroll:true});
       else panel.querySelector('[aria-pressed=true],button')?.focus({preventScroll:true});
     });
   }
@@ -269,20 +278,23 @@ function App(){
     setPage(where);
   }
   const live=status==='Live';
+  const themeName=dark?'Light mode':'Dark mode';
+  const themeButton=<button className="icon" title={themeName} aria-label={themeName} onClick={()=>setDark(v=>!v)}>{dark?<Sun/>:<Moon/>}</button>;
+  const alertsButton=matchId==='demo'&&<button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>;
   const mobileNav=[['match','Match',Radio],['predict','Predict',Target],['ask','Ask',MessageCircleQuestion],['chat','Chat',MessagesSquare]];
   return <>
     <a href="#match-content" className="skip">Skip to match</a>
     <header><div className="wrap header">
-      <button className="brand" onClick={()=>data?open('matches'):visit('match')} translate="no"><img src="/icon.svg" width="43" height="38" alt=""/>Krikbuzz</button>
+      <button className="brand" onClick={()=>visit('match')} translate="no"><img src="/icon.svg" width="43" height="38" alt=""/>Krikbuzz</button>
       <nav aria-label="Match navigation">
-        <button className="active" onClick={()=>visit('match')}>Match centre</button>
+        <button className={page==='chat'?'':'active'} onClick={()=>visit('match')}>Match centre</button>
         <button onClick={()=>open('leaders')}>Leaderboard</button>
-        <button onClick={()=>visit('chat')} disabled={!data}>Fan chat</button>
+        <button className={page==='chat'?'active':''} onClick={()=>visit('chat')} disabled={!data}>Fan chat</button>
       </nav>
       <div className="actions">
-        <button className="icon mobile" aria-label="Leaderboard" onClick={()=>open('leaders')}><Trophy/></button>
-        <button className="icon" title={dark?'Light mode':'Dark mode'} aria-label={dark?'Light mode':'Dark mode'} onClick={()=>setDark(v=>!v)}>{dark?<Sun/>:<Moon/>}</button>
-        {matchId==='demo'&&<button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>}
+        <button className="mobile matches-link" aria-haspopup="dialog" onClick={()=>open('matches')} disabled={!data}>Matches<ChevronDown size={16}/></button>
+        <button className="icon mobile standings" aria-label="Leaderboard" onClick={()=>open('leaders')}><Trophy/></button>
+        <div className="preferences">{themeButton}{alertsButton}</div>
         <button title={user?.role==='admin'?'Admin panel':undefined} className="login" onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.role==='admin'?'Admin panel':user?.name||'Sign in'}</span>
           {user&&<b aria-hidden="true">{user.name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()}</b>}</button>
       </div>
@@ -290,6 +302,13 @@ function App(){
     {!data?<main className="wrap loading" id="match-content" tabIndex={-1} role="status"><Radio/>{status==='Connecting'?'Connecting to the match…':status==='Offline'?'You’re offline. The score will load when you reconnect.':'Trying to reconnect to the match…'}</main>:
     <div data-page={page}>
       <MatchStrip schedule={schedule} s={data.match} open={open}/>
+      <nav className="mobile match-views" aria-label="Match sections">
+        <div className="wrap">{matchViews.map(name=>{
+          const Icon=sectionIcons[name];
+          return <button key={name} aria-current={page==='details'&&name===view?'page':undefined}
+            onClick={()=>visit('details',name)}><Icon aria-hidden="true"/>{name}</button>;
+        })}</div>
+      </nav>
       <div className={'dock '+(away?'away':'')}>
         <CompactScore s={data.match} status={status} onMatch={()=>visit('match')}/>
       </div>
@@ -301,7 +320,7 @@ function App(){
           <OnField s={data.match}/>
         </div>
         <div className="left">
-          <Feed data={data} open={open}/>
+          <Feed data={data} open={open} view={view} onView={name=>{setView(name);setPage(name==='Commentary'?'match':'details');}}/>
         </div>
         <aside aria-label="Participate">
           <Predict s={data.match} user={user} board={data.leaderboard} open={open} live={live}/>
@@ -312,6 +331,7 @@ function App(){
       </main>
       <nav className="bottom" aria-label="Match navigation">{mobileNav.map(([value,label,Icon])=>
         <button key={value} aria-current={page===value?'page':undefined} onClick={()=>visit(value)}><Icon/>{label}</button>)}
+        <button onClick={()=>open('menu')} aria-haspopup="dialog" aria-expanded={modal==='menu'}><Menu/>Menu</button>
       </nav>
     </div>}
     {(notice||caught)&&<div className="toast" role="status">{notice||<>
@@ -319,7 +339,19 @@ function App(){
       <button className="review-missed" onClick={()=>{hold(caught);open('missed');}}>Review</button>
       <div>{caught.teams.join(' & ')} · {caught.runs} runs · {caught.wickets} wickets · {caught.boundaries} boundaries</div>
     </>}</div>}
-    {modal&&<Modal close={close} title={({matches:'Matches',missed:'Missed deliveries',signin:'Fan sign in',account:user?.role==='admin'?'Admin panel':'Account',leaders:'Leaderboard',catch:'Catch up',rules:'How to play'})[modal]}>
+    {modal&&<Modal key={modal} close={close} sheet={modal==='menu'} title={({menu:'Menu',matches:'Matches',missed:'Missed deliveries',signin:'Fan sign in',account:user?.role==='admin'?'Admin panel':'Account',leaders:'Leaderboard',catch:'Catch up',rules:'How to play'})[modal]}>
+      {modal==='menu'&&<div className="menu-list">
+        <h2>Menu</h2>
+        <button onClick={()=>open('matches')}><CalendarDays/>All matches<ChevronRight/></button>
+        <button onClick={()=>open('leaders')}><Trophy/>Leaderboard<ChevronRight/></button>
+        <button onClick={()=>open('catch')}><RotateCcw/>Catch up<ChevronRight/></button>
+        <button onClick={()=>open('rules')}><Target/>Prediction rules<ChevronRight/></button>
+        <button onClick={()=>open(user?'account':'signin')}><UserRound/>{user?.role==='admin'?'Admin panel':user?'My profile':'Sign in'}<ChevronRight/></button>
+        <button className="menu-theme" onClick={()=>setDark(v=>!v)}>{dark?<Sun/>:<Moon/>}{themeName}</button>
+        {matchId==='demo'&&<button aria-pressed={alerts} disabled={alertsBusy} onClick={()=>{close();toggleAlerts();}}>
+          {alerts?<BellRing/>:<Bell/>}Wicket alerts<small>{alerts?'On':'Off'}</small>
+        </button>}
+      </div>}
       {modal==='matches'&&data&&<Matches schedule={schedule} s={data.match} close={close}/>}
       {modal==='missed'&&data&&<Catchup balls={recovery.review} lastResult={data.match.lastResult} recovered={recovery}/>}
       {modal==='signin'&&<Auth onUser={setUser} close={close}/>}
