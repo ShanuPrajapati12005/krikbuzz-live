@@ -58,7 +58,7 @@ export function estimate(s){
   for(let i=0;i<samples;i++){
     const rest=finish(s.runs,s.wickets,s.legalBalls);
     const diff=s.first?s.first.runs-rest:rest-finish(0,0,0);
-    wins+=diff>0?1:diff===0?.5:0;
+    wins += diff > 0 ? 1 : diff === 0 ? 0.5 : 0;
   }
   if(s.finished&&s.first)return s.runs>s.first.runs?0:s.runs===s.first.runs?50:100;
   return Math.max(1,Math.min(99,Math.round(wins*100/samples)));

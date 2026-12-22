@@ -5,9 +5,12 @@ import {ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHel
 import {Hero,Feed,Catchup,CompactScore,RecentOvers} from './Match.jsx';
 import {Admin} from './Admin.jsx';
 import {History,OnField} from './MatchPulse.jsx';
-import {api,base,useLive} from './live.js';
+import {api,base,useLive,matchId} from './live.js';
 import '@fontsource/anton/latin-400.css';
+import {fixtures,teamName} from '../server/fixtures.js';
+import {MatchStrip,Matches,Profile,Crowd,useSchedule} from './League.jsx';
 import './styles.css';
+import './league.css';
 
 const picks=['0-5','6-10','11+'];
 const overKey=m=>m&&[m.round,m.innings,m.over].join('-');
@@ -43,7 +46,7 @@ function Predict({s,user,open,live,board}){
     <div className="row"><h2>Predict the next over</h2>
       <button className="points" title="Leaderboard" onClick={()=>open('leaders')}><Trophy size={15}/>{points} pts<span className="sr-only"> on the leaderboard</span></button>
     </div>
-    {m?<><p className="question" id="prediction-question">How many runs will <b>{m.innings===1?'India':'Australia'}</b> score in <b>over {m.over}</b>?</p>
+    {m?<><p className="question" id="prediction-question">How many runs will <b>{teamName[fixtures[s.id][m.innings-1]]}</b> score in <b>over {m.over}</b>?</p>
       <div className="choices" role="group" aria-labelledby="prediction-question">{picks.map(bucket=>{
         const chosen=(mine?.bucket||selected)===bucket;
         return <button key={bucket} aria-pressed={chosen} disabled={!!mine||busy||!live}
@@ -59,7 +62,7 @@ function Predict({s,user,open,live,board}){
     </>:<p className="empty">Predictions reopen in the next match.</p>}
     <div className="row rules"><button className="textbtn" onClick={()=>open('rules')}><CircleHelp size={15}/>How to play</button>
       <span>{last?'Over '+last.over+' · +'+last.points+' pts':'Exact +10 · Next range +3'}</span></div>
-    {user&&<History picks={history}/>}
+    {user&&<History picks={history} id={s.id}/>}
     {error&&<p className="error" role="alert">{error}</p>}
   </section>;
 }
@@ -110,6 +113,7 @@ function Talk({data,user,open,mode,setMode,live,visible}){
   }
   return <section className="card talk" id="talk" aria-label="Ask and chat">
     <div className="tabs"><button className={ask?'active':''} aria-pressed={ask} onClick={()=>setMode('ask')}><MessageCircleQuestion size={17}/>Ask the match</button><button className={!ask?'active':''} aria-pressed={!ask} onClick={()=>setMode('chat')}><MessagesSquare size={17}/>Fan chat</button></div>
+    {!ask&&<Crowd key={data.match.round} data={data} user={user} open={open} live={live}/>}
     <div ref={scroll} className="stream" onScroll={e=>{
       const node=e.currentTarget;
       following.current=node.scrollHeight-node.scrollTop-node.clientHeight<28;
@@ -118,7 +122,7 @@ function Talk({data,user,open,mode,setMode,live,visible}){
         <p>Answers from the live scorecard</p>
         {['Who’s the top scorer?','What’s the partnership?',data.match.first?'What’s the required run rate?':'What happened last over?'].map(q=><button className="suggestion" key={q} onClick={()=>send(q)} disabled={!live||busy}>{q}<ArrowRight size={15}/></button>)}</div>}
         {answers.map((a,i)=><div key={i} className="exchange"><div>{a.q}</div><p>{a.answer}</p><small>{a.supported?(a.source==='gemini'?'AI + scorecard':'Scorecard'):'Outside match data'} · Match {a.round} · Ball #{a.seq}</small></div>)}
-      </>:data.chat.length?data.chat.map(c=><div key={c.id} className={'message '+(user?.id===c.userId?'own':'')}><b>{c.name}</b><small>{new Date(c.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</small><p>{c.text}</p></div>):<div className="assistant"><div className="spark"><MessagesSquare/></div><h3>Start the conversation</h3><p>Cheer for a team or call the next shot.</p></div>}
+      </>:data.chat.length?data.chat.map(c=><div key={c.id} className={'message '+(user?.id===c.userId?'own':'')}><b>{c.name}</b><small>{new Date(c.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</small>{user?.role==='admin'&&<button className="textbtn" onClick={()=>api(base+'/admin/remove',{id:c.id}).catch(e=>fail(e.message))}>Remove</button>}<p>{c.text}</p></div>):<div className="assistant"><div className="spark"><MessagesSquare/></div><h3>Start the conversation</h3><p>Cheer for a team or call the next shot.</p></div>}
       {busy&&<p className="note">{ask?'Checking the scorecard…':'Checking your message…'}</p>}
     </div>
     {error&&<p className="error" role="alert">{error}</p>}
@@ -183,12 +187,23 @@ function Modal({close,children,title}){
     <div className="modal"><button className="close" onClick={close} aria-label="Close"><X size={20}/></button>{children}</div>
   </dialog>;
 }
-function Board({rows,user}){
-  return <><h2><Trophy/>Leaderboard</h2><p>All demo matches · Points update after each over.</p>
-    {!rows.length?<p className="empty">No settled predictions yet. Make a pick to get on the board.</p>:rows.map(r=><div className="rank" key={r.userId}><strong>#{r.rank}</strong><div><b>{r.name}{r.userId===user?.id?' (you)':''}</b><small>{r.correct} exact · {r.played} played</small></div><b>{r.points} pts</b></div>)}</>;
+function Board({rows:all,user}){
+  const [week,change]=useState(false),[recent,save]=useState(null);
+  useEffect(()=>{
+    if(!week)return;
+    let active=true;
+    api(base+'/leaderboard?period=week').then(r=>{if(active)save(r.leaderboard);}).catch(()=>{if(active)save(false);});
+    return ()=>{active=false;};
+  },[week,all]);
+  const rows=week?recent:all;
+  return <><h2><Trophy/>Leaderboard</h2><p>{fixtures[matchId].join(' vs ')} · Points update after each over.</p>
+    <div className="switch"><button aria-pressed={!week} onClick={()=>change(false)}>All time</button><button aria-pressed={week} onClick={()=>change(true)}>Last 7 days</button></div>
+    {!rows?<p>{rows===false?'Standings unavailable.':'Loading standings…'}</p>:!rows.length?<p className="empty">No settled predictions yet. Make a pick to get on the board.</p>:rows.map(r=><div className="rank" key={r.userId}><strong>#{r.rank}</strong><div><b>{r.name}{r.userId===user?.id?' (you)':''}</b><small>{r.correct} exact · {r.played} played</small></div><b>{r.points} pts</b></div>)}</>;
 }
 function App(){
   const {data,status,caught}=useLive();
+  const schedule=useSchedule(status==='Live');
+  const [recovery,hold]=useState(null);
   const [modal,open]=useState(''),[user,setUser]=useState(null),[mode,setMode]=useState('ask'),[alerts,setAlerts]=useState(['on','push'].includes(localStorage.getItem('alerts'))),[notice,tell]=useState('');
   const close=()=>open('');
   const [page,setPage]=useState('match'),[away,setAway]=useState(false);
@@ -258,7 +273,7 @@ function App(){
   return <>
     <a href="#match-content" className="skip">Skip to match</a>
     <header><div className="wrap header">
-      <button className="brand" onClick={()=>visit('match')} translate="no"><img src="/icon.svg" width="36" height="36" alt=""/>Krikbuzz</button>
+      <button className="brand" onClick={()=>data?open('matches'):visit('match')} translate="no"><img src="/icon.svg" width="36" height="36" alt=""/>Krikbuzz</button>
       <nav aria-label="Match navigation">
         <button className="active" onClick={()=>visit('match')}>Match centre</button>
         <button onClick={()=>open('leaders')}>Leaderboard</button>
@@ -267,18 +282,19 @@ function App(){
       <div className="actions">
         <button className="icon mobile" aria-label="Leaderboard" onClick={()=>open('leaders')}><Trophy/></button>
         <button className="icon" title={dark?'Light mode':'Dark mode'} aria-label={dark?'Light mode':'Dark mode'} onClick={()=>setDark(v=>!v)}>{dark?<Sun/>:<Moon/>}</button>
-        <button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>
+        {matchId==='demo'&&<button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>}
         <button title={user?.role==='admin'?'Admin panel':undefined} className="login" onClick={()=>open(user?'account':'signin')}><UserRound size={17}/><span>{user?.role==='admin'?'Admin panel':user?.name||'Sign in'}</span>
           {user&&<b aria-hidden="true">{user.name.split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()}</b>}</button>
       </div>
     </div></header>
     {!data?<main className="wrap loading" id="match-content" tabIndex={-1} role="status"><Radio/>{status==='Connecting'?'Connecting to the match…':status==='Offline'?'You’re offline. The score will load when you reconnect.':'Trying to reconnect to the match…'}</main>:
     <div data-page={page}>
+      <MatchStrip schedule={schedule} s={data.match} open={open}/>
       <div className={'dock '+(away?'away':'')}>
         <CompactScore s={data.match} status={status} onMatch={()=>visit('match')}/>
       </div>
       <main className="wrap layout" id="match-content" tabIndex={-1}>
-        <h1 className="sr-only">Krikbuzz Live · India vs Australia T10</h1>
+        <h1 className="sr-only">Krikbuzz Live · {fixtures[matchId].map(t=>teamName[t]).join(' vs ')} T10</h1>
         <div className="scoreboard" id="live">
           {!live&&<div className="offline" role="status">Showing saved score · {status} · Updates paused</div>}
           <Hero s={data.match} status={status}/>
@@ -300,12 +316,15 @@ function App(){
     </div>}
     {(notice||caught)&&<div className="toast" role="status">{notice||<>
       <b>Back in sync · {caught.count} {caught.count===1?'delivery':'deliveries'} recovered</b>
+      <button className="review-missed" onClick={()=>{hold(caught);open('missed');}}>Review</button>
       <div>{caught.teams.join(' & ')} · {caught.runs} runs · {caught.wickets} wickets · {caught.boundaries} boundaries</div>
     </>}</div>}
-    {modal&&<Modal close={close} title={({signin:'Fan sign in',account:user?.role==='admin'?'Admin panel':'Account',leaders:'Leaderboard',catch:'Catch up',rules:'How to play'})[modal]}>
+    {modal&&<Modal close={close} title={({matches:'Matches',missed:'Missed deliveries',signin:'Fan sign in',account:user?.role==='admin'?'Admin panel':'Account',leaders:'Leaderboard',catch:'Catch up',rules:'How to play'})[modal]}>
+      {modal==='matches'&&data&&<Matches schedule={schedule} s={data.match} close={close}/>}
+      {modal==='missed'&&data&&<Catchup balls={recovery.review} lastResult={data.match.lastResult} recovered={recovery}/>}
       {modal==='signin'&&<Auth onUser={setUser} close={close}/>}
       {modal==='account'&&user?.role==='admin'&&<Admin data={data} live={live} signOut={signOut}/>}
-      {modal==='account'&&user?.role==='fan'&&<><h2><UserRound/>{user.name}</h2><p>{/^[a-f0-9]{32}@demo\.test$/.test(user.email)?'Demo fan · Signing out ends access to this profile.':user.email+' · '+user.role}</p><button className="primary" onClick={signOut}><LogOut size={17}/>Sign out</button></>}
+      {modal==='account'&&user?.role==='fan'&&<><h2><UserRound/>{user.name}</h2><p>{/^[a-f0-9]{32}@demo\.test$/.test(user.email)?'Demo fan · Signing out ends access to this profile.':user.email+' · '+user.role}</p><Profile seq={data?.match.overTotals.length}/><button className="primary" onClick={signOut}><LogOut size={17}/>Sign out</button></>}
       {modal==='leaders'&&<Board rows={data?.leaderboard||[]} user={user}/>}
       {modal==='catch'&&<Catchup balls={data.balls} lastResult={data.match.lastResult}/>}
       {modal==='rules'&&<><h2><Target/>How to play</h2><p>Choose how many runs the batting team will score in the next over. Extras count. Sign in and lock your pick before the first delivery, even if it’s a wide.</p><p>Earn 10 points for the right range, 3 for the neighbouring range, or 0 otherwise. A pick for an unplayed over is cancelled.</p><button className="primary" onClick={close}>Got it</button></>}

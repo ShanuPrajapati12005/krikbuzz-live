@@ -3,16 +3,10 @@ import {Tabs} from '@base-ui/react/tabs';
 import {RunGraph} from './MatchPulse.jsx';
 import {ArrowRight,ArrowUp,ChevronDown,Clock3,RotateCcw,Bookmark} from 'lucide-react';
 
-function Flag({code}){
-  return <svg className="flag" viewBox="0 0 36 24" aria-hidden="true">{code==='IND'?<>
-    <path fill="#ff933d" d="M0 0H36V8H0Z"/><path fill="white" d="M0 8H36V16H0Z"/><path fill="#19934b" d="M0 16H36V24H0Z"/>
-    <circle cx="18" cy="12" r="3.6" fill="none" stroke="#172687" strokeWidth=".7"/>{Array.from({length:12},(_,i)=><path d="M18 8.5V15.5" stroke="#172687" strokeWidth=".23" transform={'rotate('+i*15+' 18 12)'} key={i}/>)}
-  </>:<>
-    <path fill="#092781" d="M0 0H36V24H0Z"/><path d="M0 0L17 11M17 0L0 11" stroke="white" strokeWidth="2.7"/><path d="M0 0L17 11M17 0L0 11" stroke="#e53647" strokeWidth="1"/>
-    <path stroke="white" strokeWidth="3.6" d="M8.5 0V11M0 5.5H17"/><path stroke="#e12a3f" strokeWidth="2" d="M8.5 0V11M0 5.5H17"/>
-    {[[8,17,3.3],[26,5,1.8],[21,11,1.8],[32,9,1.7],[27,19,1.8],[29,13,1]].map(([x,y,r])=><polygon key={x} fill="#fff" points={Array.from({length:14},(_,i)=>[x+Math.sin(i*Math.PI/7)*r*(i%2?.45:1),y-Math.cos(i*Math.PI/7)*r*(i%2?.45:1)].join(',')).join(' ')}/>)}
-  </>}</svg>;
-}
+import {Flag} from './Flag.jsx';
+import {teamName} from '../server/fixtures.js';
+import {Analysis,Players} from './Analysis.jsx';
+import {api,base} from './live.js';
 
 const badgeType=x=>({W:'out',4:'four',6:'six',Wd:'extra',Nb:'extra'}[x]||'');
 function Ball({x,small=false}) {
@@ -23,13 +17,13 @@ function Ball({x,small=false}) {
 function situation(s) {
   const left=s.oversLimit*6-s.legalBalls;
   const balls=left+(left===1?' ball':' balls');
-  if(!s.first) return s.finished?'Australia need '+(s.runs+1)+' to win':'India batting first · '+balls+' left';
+  if(!s.first) return s.finished?teamName[s.opponent]+' need '+(s.runs+1)+' to win':teamName[s.team]+' batting first · '+balls+' left';
   const need=s.first.runs+1-s.runs;
-  if(s.finished) return need<=0?'Australia win':need===1?'Match tied':'India win';
-  return 'Australia need '+need+(need===1?' run':' runs')+' from '+balls;
+  if(s.finished) return need<=0?teamName[s.team]+' win':need===1?'Match tied':teamName[s.opponent]+' win';
+  return teamName[s.team]+' need '+need+(need===1?' run':' runs')+' from '+balls;
 }
 
-const teamName={IND:'India',AUS:'Australia'};
+
 
 function OverExplorer({s}) {
   const [review,setReview]=useState(null);
@@ -82,7 +76,7 @@ export function Hero({s,status}) {
   return <section className="hero" aria-label="Live scoreboard">
     <div className="hero-main">
       <div className="meta"><span className={'live '+(status==='Live'?'':'muted')}><i/>{status}</span>
-        <span>T10</span><span>{s.innings===1?'1st':'2nd'} innings</span><span>Demo #{s.round}</span>
+        <span>T10</span><span>{s.innings===1?'1st':'2nd'} innings</span><span>Simulated · #{s.round}</span>
       </div>
       <div className="score" aria-live="polite" aria-atomic="true">
         <Flag code={s.team}/><b>{teamName[s.team]}</b><strong>{s.runs}/{s.wickets}</strong><span>({s.overs} ov)</span>
@@ -125,7 +119,17 @@ export function RecentOvers({s}) {
   </section>;
 }
 
+function hindi(b){
+  const score=b.team+' '+b.score.runs+'/'+b.score.wickets;
+  if(b.wicket)return 'विकेट! '+b.bowler+' ने '+b.batter+' को आउट किया। '+score;
+  if(!b.legal)return (b.outcome==='Wd'?'वाइड':'नो बॉल')+'। एक अतिरिक्त रन। '+score;
+  if(!b.runs)return 'डॉट बॉल। इस गेंद पर कोई रन नहीं। '+score;
+  if(b.runs===4)return 'चौका! '+b.batter+' ने गेंद सीमा रेखा के पार भेजी। '+score;
+  if(b.runs===6)return 'छक्का! '+b.batter+' का शानदार शॉट। '+score;
+  return b.batter+' ने '+b.runs+' रन लिए। '+score;
+}
 function Commentary({s,balls}) {
+  const [lang,setLang]=useState(()=>globalThis.localStorage?.getItem('language')||'en');
   const [filter,setFilter]=useState('All balls'),[limit,setLimit]=useState(12);
   const heading=useRef(null);
   const [through,hold]=useState(null);
@@ -154,6 +158,9 @@ function Commentary({s,balls}) {
       <h2>Ball by ball</h2>
       {['All balls','Boundaries','Wickets'].map(name=><button key={name} aria-pressed={filter===name}
         onClick={()=>{setFilter(name);setLimit(12);hold(null);}}>{name}</button>)}
+      <button className="language" lang={lang==='en'?'hi':'en'} title="Switch commentary language" onClick={()=>{
+        const next=lang==='en'?'hi':'en';localStorage.setItem('language',next);setLang(next);
+      }}>{lang==='en'?'हिंदी':'English'}</button>
     </div>
     {unseen>0&&<div className="new-balls"><button onClick={resume}><ArrowUp size={15}/>{unseen} new {unseen===1?'delivery':'deliveries'}</button></div>}
     {!shown.length&&<p className="empty">{filter==='All balls'?'Waiting for the first ball…':'No '+filter.toLowerCase()+' yet in this match.'}</p>}
@@ -166,7 +173,7 @@ function Commentary({s,balls}) {
       <article className={'delivery '+(!i&&through===null?'new':'')}>
       <div className="stamp"><b>{b.label}</b><small>{b.team}</small></div>
       <Ball x={b.outcome}/>
-      <div className="play"><b>{b.bowler} to {b.batter}</b><p>{b.commentary}{b.source==='gemini'&&<small className="credit">AI</small>}</p></div>
+      <div className="play"><b>{b.bowler} to {b.batter}</b><p lang={lang}>{lang==='hi'?hindi(b):b.commentary}{lang==='en'&&b.source==='gemini'&&<small className="credit">AI</small>}</p></div>
       <div className="tally"><b>{b.score.runs}/{b.score.wickets}</b><small>{new Date(b.ts).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'})}</small></div>
     </article></div>)}</div>
     {limit<shown.length&&<button className="more" onClick={()=>setLimit(l=>l+15)}>Earlier deliveries <ChevronDown size={16}/></button>}
@@ -177,8 +184,8 @@ function Scorecard({s}) {
   const old=!!s.first&&first;
   const d=old?s.first:s;
   return <div className="inner">
-    <div className="row"><h2><Flag code={old?'IND':s.team}/>{old?'IND':s.team} {d.runs}/{d.wickets} <small>({d.overs} ov)</small></h2>
-    {s.first&&<button className="textbtn" onClick={()=>setFirst(!old)}>{old?'Australia':'India'} card <ArrowRight size={15}/></button>}</div>
+    <div className="row"><h2><Flag code={old?s.opponent:s.team}/>{old?s.opponent:s.team} {d.runs}/{d.wickets} <small>({d.overs} ov)</small></h2>
+    {s.first&&<button className="textbtn" onClick={()=>setFirst(!old)}>{teamName[old?s.team:s.opponent]} card <ArrowRight size={15}/></button>}</div>
     <div className="table"><table aria-label="Batting figures"><thead><tr>{['Batting','R','B','4s','6s','SR'].map(x=><th key={x}>{x}</th>)}</tr></thead>
     <tbody>{d.batters.map((b,i)=>(b.balls||b.out||(!old&&[s.striker,s.other].includes(i)))?<tr key={b.name}><td>{b.name}{!old && !s.finished && s.striker===i?' *':''}<small>{b.out?'Out':'Not out'}</small></td><td><b>{b.runs}</b></td><td>{b.balls}</td><td>{b.fours}</td><td>{b.sixes}</td><td>{b.balls?(100*b.runs/b.balls).toFixed(1):'–'}</td></tr>:null)}</tbody></table></div>
     <div className="row sub"><span>Extras</span><b>{d.extras}</b></div>
@@ -187,8 +194,9 @@ function Scorecard({s}) {
     <p className="note">* On strike · Wides and no-balls count as extras. Six legal balls complete an over.</p>
   </div>;
 }
-function Insights({s,recap}) {
+function Insights({s,recap,balls}) {
   return <div className="inner">
+    <Analysis key={s.round} s={s} balls={balls}/>
     <RunGraph s={s}/>
     <h2><Bookmark/>Innings highlights</h2>
     {recap?<><p>Match {recap.round} · Innings {recap.innings} · {recap.source==='gemini'?'AI recap':'Scorecard recap'}</p><p>{recap.title}</p>{recap.highlights.map(h=><p className="highlight" key={h.seq}><b>{h.label}</b> {h.text}</p>)}</>:<p className="note">Three highlights will appear after the first innings.</p>}
@@ -201,26 +209,41 @@ export function Feed({data,open}) {
     <Tabs.Root defaultValue="Commentary">
       <div className="feed-head">
         <Tabs.List className="tabs" aria-label="Match views" activateOnFocus>
-          {['Commentary','Scorecard','Insights'].map(name=><Tabs.Tab key={name} value={name}>{name}</Tabs.Tab>)}
+          {['Commentary','Scorecard','Insights','Players'].map(name=><Tabs.Tab key={name} value={name}>{name}</Tabs.Tab>)}
         </Tabs.List>
         <button title="Catch up" aria-label="Catch up on recent deliveries" className="catch" onClick={()=>open('catch')}><RotateCcw size={16}/><span>Catch up</span></button>
       </div>
       <Tabs.Panel value="Commentary"><Commentary key={s.round} s={s} balls={balls}/></Tabs.Panel>
       <Tabs.Panel value="Scorecard"><Scorecard key={s.round} s={s}/></Tabs.Panel>
-      <Tabs.Panel value="Insights"><Insights s={s} recap={recap}/></Tabs.Panel>
+      <Tabs.Panel value="Insights"><Insights s={s} recap={recap} balls={balls}/></Tabs.Panel>
+      <Tabs.Panel value="Players"><Players key={s.round} s={s} balls={balls}/></Tabs.Panel>
     </Tabs.Root>
   </section>;
 }
 
-export function Catchup({balls,lastResult}) {
+export function Catchup({balls,lastResult,recovered}) {
+  const [report,setReport]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [previous]=useState(lastResult);
-  const [last]=useState(()=>balls.filter(b=>b.innings===balls.at(-1)?.innings&&b.round===balls.at(-1)?.round).slice(-12));
+  const [last]=useState(()=>{
+    const end=recovered?balls.find(b=>b.seq===recovered.to):balls.at(-1);
+    return balls.filter(b=>b.innings===end?.innings&&b.round===end?.round&&b.seq<=end.seq&&(!recovered||b.seq>=recovered.from)).slice(-12);
+  });
+  async function analyse(){
+    setBusy(true);setError('');
+    try{setReport(await api(base+'/catchup',{through:last.at(-1).seq,after:last[0].seq-1}));}
+    catch(e){setError(e.message);}finally{setBusy(false);}
+  }
   if(!last.length)return <><h2>Catch up</h2><p>Waiting for the first delivery…</p></>;
   const boundaries=last.filter(b=>b.outcome===4||b.outcome===6);
   return <><h2><Clock3/>{last.at(-1).team} · Last {last.length} {last.length===1?'delivery':'deliveries'}</h2><div className="summary">{last.reduce((n,b)=>n+b.runs,0)} runs · {last.filter(b=>b.wicket).length} wickets · {boundaries.length} boundaries</div>
     <div className="catchstrip">{last.map(b=><Ball key={b.seq} x={b.outcome} small/>)}</div>
-    {last.filter(b=>b.wicket||b.runs>=4).reverse().map(b=><p className="highlight" key={b.seq}><b>{b.team} {b.label}</b>{b.commentary}</p>)}
+    {!report&&last.filter(b=>b.wicket||b.runs>=4).reverse().map(b=><p className="highlight" key={b.seq}><b>{b.team} {b.label}</b>{b.commentary}</p>)}
     <p className="note">Through {last.at(-1).label} · Match #{last.at(-1).round}</p>
+    {!report?<button disabled={busy} className="primary" onClick={analyse}>{busy?'Checking the key moments…':'Find key moments with AI'}</button>:<section aria-live="polite">
+      <h3>{report.source==='gemini'?'AI highlights':'Scorecard highlights'}</h3>
+      {report.highlights.length?report.highlights.map(h=><p className="highlight" key={h.seq}><b>{h.label}</b>{h.text}</p>):<p>No boundaries or wickets in this window.</p>}
+    </section>}
+    {error&&<p className="error" role="alert">{error}</p>}
     {previous&&<p>Previous match #{previous.round} · {previous.result}</p>}
   </>;
 }

@@ -1,9 +1,10 @@
+import {resultText,teamName,fixtures} from '../server/fixtures.js';
 import {useState} from 'react';
 import {ChartNoAxesCombined, MoveRight, Target, Triangle, Trophy} from 'lucide-react';
 
 export function OnField({s}) {
   if(s.finished) {
-    const result=!s.first?'Australia need '+(s.runs+1)+' to win':s.runs>s.first.runs?'Australia won by '+(10-s.wickets)+' wickets':s.runs===s.first.runs?'Match tied':'India won by '+(s.first.runs-s.runs)+' runs';
+    const result=!s.first?teamName[s.opponent]+' need '+(s.runs+1)+' to win':resultText(s);
     return <div className="finish"><Trophy size={18}/>{result}</div>;
   }
   const bowler=s.bowlers[Math.floor(s.legalBalls/6)%s.bowlers.length];
@@ -31,6 +32,7 @@ export function series(overs) {
   return points;
 }
 export function RunGraph({s}) {
+  const names=fixtures[s.id||'demo'];
   const current=series([...s.overTotals,{balls:s.thisOver}]);
   const paths=s.first?[series(s.first.overTotals),current]:[current];
   const max=Math.max(20,...paths.map(line=>Math.ceil(line.at(-1).runs/20)*20));
@@ -41,9 +43,9 @@ export function RunGraph({s}) {
   const diff=atPar?s.runs-atPar.runs:0;
   return <section className="graph">
     <div className="row"><h2><ChartNoAxesCombined size={20}/>Run progression</h2>
-      <div className="legend">{paths.map((line,i)=><b key={i}><i style={{background:colors[i]}}/>{i?'AUS':'IND'} {line.at(-1).runs}</b>)}</div>
+      <div className="legend">{paths.map((line,i)=><b key={i}><i style={{background:colors[i]}}/>{names[i]} {line.at(-1).runs}</b>)}</div>
     </div>
-    <svg viewBox="0 0 560 196" role="img" aria-label={'Runs by legal balls. '+paths.map((points,i)=>(i?'Australia':'India')+' scored '+points.at(-1).runs+' in '+points.at(-1).legal+' legal balls').join('. ')}>
+    <svg viewBox="0 0 560 196" role="img" aria-label={'Runs by legal balls. '+paths.map((points,i)=>teamName[names[i]]+' scored '+points.at(-1).runs+' in '+points.at(-1).legal+' legal balls').join('. ')}>
       {[0,1,2,3,4].map(i=><g key={i}>
         <text x="26" y={y(max*i/4)+4} textAnchor="end">{max*i/4}</text>
         <path d={'M38 '+y(max*i/4)+' H532'} stroke="var(--line)" strokeDasharray={i?'4 4':'0'}/>
@@ -57,11 +59,11 @@ export function RunGraph({s}) {
       </g>)}
     </svg>
     <p className="caption">Overs · Red dots mark wickets</p>
-    {atPar&&<div className="comparison">After {s.overs} overs, Australia {diff===0?'are level with India':('are '+Math.abs(diff)+' run'+(Math.abs(diff)===1?'':'s')+(diff>0?' ahead of':' behind')+' India')} at the same stage.</div>}
+    {atPar&&<div className="comparison">After {s.overs} overs, {teamName[s.team]} {diff===0?'are level with '+teamName[s.opponent]:('are '+Math.abs(diff)+' run'+(Math.abs(diff)===1?'':'s')+(diff>0?' ahead of':' behind')+' '+teamName[s.opponent])} at the same stage.</div>}
   </section>;
 }
 
-export function History({picks}) {
+export function History({picks,id='demo'}) {
   const [expanded,toggle]=useState(false);
   if(!picks.length) return null;
   const recent=picks[0];
@@ -71,7 +73,7 @@ export function History({picks}) {
       <Triangle size={10} className={expanded?'up':'down'}/>
     </button>
     {expanded&&picks.map(p=><div key={[p.round,p.innings,p.over].join('-')} className="pick-row">
-      <div><b>{p.innings===1?'IND':'AUS'} · Over {p.over}</b><small>Match {p.round}</small></div>
+      <div><b>{fixtures[id][p.innings-1]} · Over {p.over}</b><small>Match {p.round}</small></div>
       <div>{p.bucket} <MoveRight size={13}/> {p.points===null?'…':p.actual}</div>
       <b>{p.points===null?'Locked':'+'+p.points+' pts'}</b>
     </div>)}

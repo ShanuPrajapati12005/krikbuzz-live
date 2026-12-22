@@ -1,6 +1,6 @@
 # Krikbuzz Live architecture
 
-The process serves one always-running simulated T10 with a durable ball log. The public match id stays `demo`. A round number distinguishes repeated fixtures. The sequence continues across innings, subsequent fixtures and process restarts.
+One process runs two simulated T10 series. India vs Australia keeps the required id `demo`. England vs South Africa uses `rivals`. Each has a durable sequence across innings, rounds and restarts. The pair of match id and sequence identifies a delivery. Accounts are shared. Scores, chat, picks, fan reactions, archives and replay cursors belong to one series.
 
 ## Data flow
 
@@ -34,15 +34,27 @@ flowchart TD
 | users | id and unique email. Salted scrypt password hash and server-assigned role. |
 | sessions | SHA-256 digest of a random bearer token, user id, seven-day expiry. |
 | matches | id and JSON snapshot with score, batter state, over totals and previous innings. |
-| balls | seq, round, innings and JSON delivery. Indexed by round, innings, seq. Delivery facts are fixed. Commentary may be enriched asynchronously. |
-| predictions | Primary key on user, round, innings, over. Stores bucket, awarded points and actual runs. |
-| chat | id, user id, timestamp and accepted text. The latest 50 are shown. |
+| deliveries | Match id, seq, round, innings and JSON delivery. Indexed by match id, round, innings, seq. Delivery facts are fixed. Commentary may be enriched asynchronously. |
+| picks | Primary key on match id, user, round, innings, over. Stores bucket, awarded points and actual runs. |
+| messages | id, match id, user id, timestamp and accepted text. The latest 50 are shown. |
 | push_subscriptions | Unique browser endpoint and push subscription material. The server retires 404 and 410 destinations. These rows are private. |
-| recaps | round and innings, summary and up to three highlights linked to sequence numbers. |
+| summaries | Match id, round and innings, summary and up to three highlights linked to sequence numbers. |
+| fan_votes | One choice per match id, round and fan. |
+| cheers | One reaction per match id, delivery sequence and fan. |
+
+The first upgrade copies legacy balls, predictions, chat and recaps into the new tables for `demo` in one transaction and advances SQLite's schema version. Original tables stay intact. Earlier picks count towards all-time points. The rolling seven-day board requires a recorded settlement time, so it excludes previously settled picks without one.
+
+## How do the graphics relate to the score?
+
+The simulator saves synthetic pitch coordinates and, for scoring shots, direction and distance alongside the outcome. The maps omit deliveries recorded before tracking was available. A player profile aggregates the current round and looks up the last five completed rounds of the same series.
+
+Each tracked ball also stores the first team's win estimate. A reproducible Monte Carlo simulation plays out 600 finishes from the current runs, wickets and legal balls. It samples from the simulator's delivery distribution, gives a tie half credit and displays 1–99% until the chase is decided. It assumes identical outcome probabilities for every player. The largest absolute change between consecutive estimates links to that delivery's pitch location. This describes the simulated score change.
+
+The schedule endpoint serializes the two score summaries once per update and refreshes the results list only after a completed chase. The browser polls this small list every 5.5 seconds. The selected match uses WebSocket delivery throughout.
 
 ## What happens when a fan reconnects?
 
-Suppose the last contiguous sequence was 140. The browser connects with since=140. The server marks the socket as replaying, reads the next 100 rows at a time in ascending order and moves that socket’s cursor after each send. Normal broadcasts skip replaying sockets. If 144 arrives during recovery, a later query picks it up. An empty query and the change to live mode execute in one synchronous turn. A new local tick cannot run between them. A gap triggers reconnect, and the browser ignores duplicates. The React client requests an extra sync frame with `view=scorecard`. It buffers the missed deliveries, verifies the final cursor against the supplied state, then displays the score, chat, standings and recovered totals together. A second interruption replays from the previous displayed cursor. A clean first visit starts from a recent HTTP snapshot. The browser retains the current round for display, while the database retains every delivery.
+Suppose the last contiguous sequence was 140. The browser connects with since=140. The server marks the socket as replaying, reads the next 100 rows at a time in ascending order and moves that socket’s cursor after each send. Normal broadcasts skip replaying sockets. If 144 arrives during recovery, a later query picks it up. An empty query and the change to live mode execute in one synchronous turn. A new local tick cannot run between them. A gap triggers reconnect, and the browser ignores duplicates. The React client requests an extra sync frame with `view=scorecard`. It buffers the missed deliveries, verifies the final cursor against the supplied state, then displays the score, chat, standings and recovered totals together. A second interruption replays from the previous displayed cursor. A clean first visit starts from a recent HTTP snapshot. The browser keeps the current round for display and temporarily preserves the last 12 recovered deliveries for review even if the next round starts. Offline score snapshots use distinct keys per series. The database retains every delivery.
 
 ## What makes a prediction fair?
 
@@ -54,15 +66,17 @@ The server uses recorded facts to compute player totals, run rate, target and re
 
 There is one commentary request per live ball while the provider is available, regardless of fan count. The simulator runs every 2.7 seconds, so continuous use can reach roughly 32,000 commentary requests per day. The initial seed history is local. Check budget and quota before enabling the provider. A 429 pauses only the affected task for 30 seconds. Authentication failures pause the provider. Overload and timeouts leave the factual line in place. Questions, moderation and summary requests are separate.
 
+The optional catch-up request freezes a window through a specific delivery. The server reads at most 12 deliveries, filters to the ending innings and runs the same validated highlight selection. Without a valid model choice, the user sees scorecard highlights. The Hindi toggle uses local templates from recorded ball fields. It adds no model traffic.
+
 ## How do both hubs stay in sync?
 
-One primary process owns simulation, writes, HTTP rate limits, AI calls and notification delivery. It broadcasts locally and publishes event frames to a dedicated Redis channel. The optional gateway subscribes and reads the same SQLite file in read-only mode. A read transaction pins an empty replay tail and its final score snapshot together. Late duplicate frames are skipped. A gap, lost subscription or lag behind the log closes affected sockets so clients replay from their saved sequence. Redis carries live signals. SQLite retains the durable delivery history.
+One primary process owns simulation, writes, HTTP rate limits, AI calls and notification delivery. It broadcasts locally and publishes event frames with a match id to a dedicated Redis channel. Both hubs route each frame only to subscribers to that fixture. The optional gateway subscribes and reads the same SQLite file in read-only mode. A read transaction pins an empty replay tail and its final score snapshot together. Late duplicate frames are skipped. A gap, lost subscription or lag behind the log closes affected sockets so clients replay from their saved sequence. Redis carries live signals. SQLite retains the durable delivery history.
 
 The optional local setting `AI_WHILE_WATCHING=1` skips external commentary and summary requests when there are no sockets on a standalone server. Enabling Redis disables that optimization because viewers may connect to the other hub. The deployed default requests model choices for every delivery. The 14-second model deadline runs independently of the ball clock.
 
 ## How do wicket notifications work?
 
-After broadcasting the live wicket, the server queues Web Push with a 60-second lifetime. Only HTTPS endpoints on supported browser push services are accepted. Subscribers can unregister from the bell. A service worker displays the notification using the delivery sequence as a tag. A connected browser falls back to local notifications when push registration fails. Real background delivery depends on the device, browser permission, an active subscription and a secure origin.
+For `demo`, after broadcasting the live wicket, the server queues Web Push with a 60-second lifetime. Only HTTPS endpoints on supported browser push services are accepted. Subscribers can unregister from the bell. A service worker displays the notification using the delivery sequence as a tag. A connected browser falls back to local notifications when push registration fails. Real background delivery depends on the device, browser permission, an active subscription and a secure origin.
 
 ## What breaks at 100,000 fans?
 

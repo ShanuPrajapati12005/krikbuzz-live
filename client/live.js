@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { classifyDelivery, createReplay, reduceLive } from './replay.js';
 
-export const base='/api/matches/demo';
+export const matchId=new URLSearchParams(globalThis.location?.search).get('match')==='rivals'?'rivals':'demo';
+export const base='/api/matches/'+matchId;
+const cacheKey=matchId==='demo'?'score':'score-'+matchId;
 export async function api(path, body) {
   const token=localStorage.getItem('token');
   const res=await fetch(path,{
     method:body?'POST':'GET',
     headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
     body:body?JSON.stringify(body):undefined,
-    signal:AbortSignal.timeout(/\/(ask|chat)$/.test(path)&&body?17000:9000),
+    signal:AbortSignal.timeout(/\/(ask|chat|catchup)$/.test(path)&&body?17000:9000),
   });
   const data=await res.json();
   if(!res.ok) {
@@ -21,8 +23,8 @@ export async function api(path, body) {
 
 function cached() {
   try{
-    const saved=JSON.parse(localStorage.getItem('score'));
-    if(saved?.match?.id==='demo' && Number.isSafeInteger(saved.match.seq)
+    const saved=JSON.parse(localStorage.getItem(cacheKey));
+    if(saved?.match?.id===matchId && Number.isSafeInteger(saved.match.seq)
       && Array.isArray(saved.balls) && saved.balls.at(-1)?.seq===saved.match.seq) return saved;
   }catch{}
   return null;
@@ -81,7 +83,7 @@ export function useLive() {
         const replay=createReplay(current);
         let syncing=true;
         const scheme=location.protocol==='https:'?'wss://':'ws://';
-        const ws=new WebSocket(scheme+location.host+'/ws?matchId=demo&view=scorecard&since='+replay.cursor);
+        const ws=new WebSocket(scheme+location.host+'/ws?matchId='+matchId+'&view=scorecard&since='+replay.cursor);
         socket=ws;
         arm();
         ws.onopen=()=>{if(valid())setStatus('Syncing');};
@@ -109,7 +111,7 @@ export function useLive() {
               if(kind==='duplicate')return;
               if(kind==='gap'||frame.match?.seq!==frame.seq)return retryLater();
               arm();
-              if(frame.wicket)notifyWicket(frame);
+              if(frame.wicket&&matchId==='demo')notifyWicket(frame);
             }
             publish(reduceLive(current,frame));
           } catch {retryLater();}
@@ -140,7 +142,7 @@ export function useLive() {
   },[]);
   useEffect(()=>{
     if(data)try{
-      localStorage.setItem('score',JSON.stringify({...data,chat:[],leaderboard:[]}));
+      localStorage.setItem(cacheKey,JSON.stringify({...data,chat:[],leaderboard:[]}));
     }catch{}
   },[data]);
   useEffect(()=>{

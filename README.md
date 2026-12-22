@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A mobile match centre for a simulated India vs Australia T10. Every delivery has a permanent sequence number. Predict the next over, watch the leaderboard, chat with fans and ask questions about the scorecard.
+A mobile match centre with two always-running simulated T10s, India vs Australia and England vs South Africa. Each match has an independent, permanent sequence of deliveries. Predict the next over, watch the leaderboard, chat with fans and ask questions about the scorecard.
 
 ## Run locally
 
@@ -13,7 +13,7 @@ npm test
 npm start
 ```
 
-Open [the match centre](http://127.0.0.1:3000). If dependencies are already installed, `npm run dev` builds and starts the app. Changes to client code need a rebuild. A browser reconnect uses the optional `view=scorecard` WebSocket parameter to request a final sync frame with the matching scorecard. Standard WebSocket clients keep the original protocol. Node may show an experimental SQLite warning.
+Open [India vs Australia](http://127.0.0.1:3000) or [England vs South Africa](http://127.0.0.1:3000/?match=rivals). If dependencies are already installed, `npm run dev` builds and starts the app. Changes to client code need a rebuild. A browser reconnect uses the optional `view=scorecard` WebSocket parameter to request a final sync frame with the matching scorecard. Standard WebSocket clients keep the original protocol. Node may show an experimental SQLite warning.
 
 ## Configuration and test logins
 
@@ -24,8 +24,8 @@ Run `npm run setup:local` after `npm ci` to create an ignored `.env` with a rand
 | HOST and PORT | Defaults to 127.0.0.1 and 3000. For a container bind 0.0.0.0. |
 | DB_PATH | Defaults to data/krikbuzz.sqlite. Use a mounted volume in production. |
 | TRUST_PROXY | Leave at 0 unless there is exactly one trusted proxy. |
-| GEMINI_API_KEY and GEMINI_MODEL | Enable the Gemini adapter on the server. Default model is gemini-3.5-flash-lite. Budget for one request per live delivery (about 32,000 per day at continuous uptime) plus moderation, questions and summaries. |
-| AI_WHILE_WATCHING | Local setup sets 1 to save quota while nobody is connected. The simulator still stores a factual line on every delivery. Set 0 on the live host for continuous Gemini commentary. |
+| GEMINI_API_KEY and GEMINI_MODEL | Enable the Gemini adapter on the server. Default model is gemini-3.5-flash-lite. Budget for one request per live delivery (about 32,000 per day per continuously covered fixture) plus moderation, questions and summaries. |
+| AI_WHILE_WATCHING | Local setup sets 1 to save quota while nobody is connected. The simulator still stores a factual line on every delivery. Set 0 for continuous Gemini calls on `demo`. The second fixture uses Gemini when watched. A Redis publisher enables calls for both fixtures because viewers may connect to the other hub. |
 | VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY | Enable background wicket notifications. Keep the same key pair between restarts. |
 | REDIS_URL, REDIS_CHANNEL, GATEWAY_PORT | Optional second WebSocket hub on the same host. The gateway defaults to port 3001. |
 | ADMIN_EMAIL and ADMIN_PASSWORD | Optional first-run admin provision. Use a new email and a unique password of at least 14 characters. |
@@ -37,7 +37,7 @@ Run `npm run setup:local` after `npm ci` to create an ignored `.env` with a rand
 
 ## Contract
 
-The simulator serves one match with id `demo`. It emits a ball approximately every 2.7 seconds and starts a new round after the chase. Over numbers in predictions start at 1. The delivery label 2.1 is the first ball of over 3. One over is open for predictions at a time.
+The required public match is `demo`. The second match is `rivals`. Each emits a ball approximately every 2.7 seconds and starts a new round after the chase. Over numbers in predictions start at 1. The delivery label 2.1 is the first ball of over 3. One over is open for predictions at a time.
 
 | Method and route | Body or result |
 | --- | --- |
@@ -55,12 +55,25 @@ The simulator serves one match with id `demo`. It emits a ball approximately eve
 
 Use `Authorization: Bearer <token>` on protected requests. The three legal bucket values are `0-5`, `6-10` and `11+`. Picks lock on the first delivery, including a wide. Exact range earns 10 points, adjacent range earns 3, otherwise 0. If the match ends before the selected over begins, the pick is cancelled.
 
+### Additional routes
+
+| Method and route | Purpose |
+| --- | --- |
+| GET /api/schedule | Live scores and up to six results per series. The next round follows the current chase. |
+| GET /api/matches/:id/rounds/:round | Completed round with deliveries and highlights. |
+| GET /api/matches/:id/form | Figures from the last five completed rounds. |
+| POST /api/matches/:id/catchup | Send after and through sequence numbers to review up to 12 deliveries ending in one innings. |
+| POST /api/matches/:id/support | Signed-in fan sends round and choice to back a team, or round, seq and kind to react to the current ball. |
+| GET /api/matches/:id/profile | Signed-in fan's points and exact-pick streaks for this series. |
+| GET /api/matches/:id/leaderboard?period=week | Points settled in the last seven days. |
+| POST /api/matches/:id/admin/remove | Admin supplies a message id to remove a chat post in this match. |
+
 ## Feature status
 
 | Area | Current evidence |
 | --- | --- |
 | Auth, roles, scoring, chat, predictions, leaderboard, replay | Local server routes implemented. Integration tests exercise the actual HTTP and WS handlers using local IPC. |
-| Realtime | Fresh-install run with 50 simultaneous sockets and 250 timed deliveries reached p95 26 ms and max 28 ms on Windows IPC. An independent test recovered 208 deliveries across a round change. A localhost TCP probe with Gemini enabled measured p95 166 ms and max 212 ms on 250 updates across 50 sockets. One client rejoined after missing three deliveries and received the next live ball. Public internet latency remains unmeasured. |
+| Realtime | With both simulators running, the localhost TCP probe delivered 250 updates to 50 clients on `demo` at p95 18 ms and a maximum of 19 ms. One client rejoined after missing three deliveries and received the next live ball. An independent test recovered 208 deliveries across a round change. Public internet latency remains unmeasured. |
 | AI | Live Gemini 3.5 Flash-Lite checks passed for commentary, top scorer, moderation of a positive and an abusive post, and a three-highlight recap. Some requests failed during continuous play, which used the scorecard fallback. The admin panel reports failures and skipped requests. Check quota before deployment. |
 | UI | The match centre includes an interactive over chart, live player strip, innings comparison, match recap and pick history. React rendering tests cover both innings. Chrome checks cover mobile navigation, keyboard focus, prediction scoring, Q&A, chat and offline replay. |
 | Two WebSocket hubs | Redis 7 CI exercises 25 sockets per hub, ordered replay, sync and fan chat. Both processes use one local database. |
@@ -69,10 +82,14 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 
 ## Following a match
 
+- Select a match above the live score, or open **All matches** for upcoming rounds and results. A result opens its highlights and every delivery. The selected match streams over WebSocket. The other score refreshes every 5.5 seconds.
+- Open **Insights** to see momentum and the win estimate. Use **View ball on pitch map** to inspect the biggest change. Filter the wagon wheel by batter or the pitch map by bowler. Coordinates are simulated. Select a name under **Players** for current figures and recent form.
+- Switch **हिंदी** on the commentary feed for factual Hindi lines generated from stored deliveries. Use **Find key moments with AI** inside **Catch up** to request a ranked recap. The screen labels scorecard fallbacks separately.
+- In **Fan chat**, vote once per round and react once per ball. Changing your choice replaces it. The profile shows prediction streaks and badges. The trophy opens all-time and seven-day standings.
 - On phones, switch between **Match**, **Predict**, **Ask** and **Chat**. The smaller score at the top returns you to the full match. Tap the trophy for standings.
 - While reading older commentary, use the new deliveries button to jump back to the latest ball. **Catch up** holds the last 12 deliveries of the current innings still while the match continues.
 - Select a bar in **Runs by over** to see that over's deliveries. A red dot marks an over with a wicket. The score stays live while you review a previous over. Select **Latest** to return. **Wd** is a wide and **Nb** is a no-ball.
-- The moon button switches to dark mode. The bell requests wicket notifications. All players and match events are simulated.
+- The moon button switches to dark mode. The bell requests wicket notifications on `demo`. All players and match events are simulated.
 
 ## Optional second WebSocket hub
 
@@ -89,7 +106,7 @@ docker run --rm -p 127.0.0.1:3100:3000 -v krikbuzz-data:/data krikbuzz-live
 
 ## Verify
 
-With Google Chrome installed, `npm run test:ui` builds the client and launches a temporary local match in a fresh browser context. Use `BROWSER_CHANNEL=msedge` for an installed Edge browser. The test uses in-memory SQLite and scripted deliveries. It checks for horizontal page overflow at nine widths from 320 to 1366 CSS pixels, tests both innings, verifies a scored prediction, switches between a demo fan and a returning fan and checks an offline reload followed by a two-delivery replay. It runs automated axe checks on selected views. Manual screen reader and physical mobile tests remain useful.
+With Google Chrome installed, `npm run test:ui` builds the client and launches a temporary local match in a fresh browser context. Use `BROWSER_CHANNEL=msedge` for an installed Edge browser. The test uses in-memory SQLite and scripted deliveries. It checks for horizontal page overflow at nine widths from 320 to 1366 CSS pixels, tests both innings, verifies a scored prediction, switches between a demo fan and a returning fan and checks an offline reload followed by a two-delivery replay. It also checks language switching, both tracking views, the turning point, a player profile, votes and reactions, admin removal, archives, a second match and highlighted deliveries. It runs automated axe checks on selected views. Manual screen reader and physical mobile tests remain useful.
 
 Run `npm run test:redis` with a test Redis URL to use temporary match storage and an isolated channel. Run `npm run test:ai` for a bounded live provider check that uses up to five requests. This consumes provider quota. The CI suite uses model fixtures and requires no Gemini credentials.
 
@@ -112,6 +129,7 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | ChatGPT / Codex, 22 Dec | Changed commentary to request a fresh choice for every live ball and restricted unsupported questions. | Simulated out-of-order replies, rate limits and irrelevant model selections. Live credentials are still required. |
 | ChatGPT / Codex, 22 Dec | Added an individual demo fan sign-in for reviewers. | Verified session restoration, a locked prediction, sign-out and returning to the original fan through password login in Chrome. |
 | ChatGPT / Codex, 22 Dec | Fixed input focus, added the admin panel, Redis gateway, push subscriptions, provider probe and recap ranking. | Checked role denials, both themes, simulated disconnections, malformed highlight IDs, Redis 7 CI and five live provider responses. |
+| ChatGPT / Codex, 22 Dec | Built the second simulation, archive, per-match fan features, statistical estimate, simulated tracking, player form, Hindi feed and on-demand recap. | Tested migration, isolation, new browser flows and replay without poll data. Gemini sometimes timed out during the local socket test. Score updates continued independently. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).

@@ -75,9 +75,12 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   function tick(outcome,id='demo') {
     return deliver(store.forMatch(id),outcome);
   }
+  let scheduleJSON,results;
   function deliver(store,outcome){
     const event=store.deliver(outcome);
     const {state:s,ball:b}=event;
+    scheduleJSON=undefined;
+    if(b.inningsEnd&&b.innings===2)results=undefined;
     const update = { ...b, match:publicMatch(s) };
     if (b.overEnd) update.leaderboard = store.leaders();
     if (b.inningsEnd) update.recap = store.recap();
@@ -120,13 +123,15 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   app.post('/api/auth/logout',auth,(req,res)=>{store.logout(req.token);res.json({ok:true});});
   app.get('/api/auth/me',auth,(req,res)=>res.json({user:req.user}));
   app.get('/api/matches',(req,res)=>res.json({matches:ids.map(id=>publicMatch(store.forMatch(id).state()))}));
-  app.get('/api/schedule',(req,res)=>res.json({
-    live:ids.map(id=>{
+  // Readers share one serialized score strip until the next ball. Results only change at the end of a chase.
+  app.get('/api/schedule',(req,res)=>{
+    results??=ids.flatMap(id=>store.forMatch(id).completed()).sort((a,b)=>b.ts-a.ts);
+    scheduleJSON??=JSON.stringify({results,live:ids.map(id=>{
       const {round,team,opponent,overs,runs,wickets,first,finished}=store.forMatch(id).state();
-      return {id,round,team,opponent,overs,runs,wickets,target:first?first.runs+1:null,finished};
-    }),
-    results:ids.flatMap(id=>store.forMatch(id).completed()).sort((a,b)=>b.ts-a.ts),
-  }));
+      return {id,round,team,opponent,overs,runs,wickets,first:first&&{runs:first.runs,wickets:first.wickets},target:first?first.runs+1:null,finished};
+    })});
+    res.type('json').send(scheduleJSON);
+  });
   const chatLimit=throttle(5,10000),questionLimit=throttle(24,60000),crowdLimit=throttle(12,10000);
   function registerRoutes(store){
     const router=express.Router();

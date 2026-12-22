@@ -1,3 +1,4 @@
+import {fixtures} from '../server/fixtures.js';
 import {useEffect,useState} from 'react';
 import {Activity,Play,ShieldCheck,LogOut} from 'lucide-react';
 import {api,base} from './live.js';
@@ -42,7 +43,7 @@ export function Admin({data,live,signOut}) {
       {ai.configured&&<small>{ai.model} · {ai.successes} successful · {ai.errors} failed · {ai.skipped} skipped</small>}
       {ai.failedTasks.map(task=><small key={task}>{task} · {ai.reasons[task]}</small>)}
       {stats.next?<div className="votes">
-        <div className="row"><b>{stats.next.innings===1?'IND':'AUS'} · Over {stats.next.over}</b><span>{total} {total===1?'pick':'picks'}</span></div>
+        <div className="row"><b>{fixtures[s.id][stats.next.innings-1]} · Over {stats.next.over}</b><span>{total} {total===1?'pick':'picks'}</span></div>
         {Object.entries(stats.votes).map(([bucket,n])=><div key={bucket}><span>{bucket}</span>
           <meter aria-label={bucket+' runs'} value={n} max={total||1}/><b>{n}</b></div>)}
       </div>:<p>No open over.</p>}

@@ -1,0 +1,114 @@
+/* Compact series chooser and fixture archive */
+.strip{background:var(--surface);border-bottom:1px solid var(--line)}
+.strip-row,.strip-row a,.fixture span,.fixture strong,.chance-values,.chance-values b,.momentum,.switch,.key,.fan-poll,.emotes,.form-row,.award{display:flex;align-items:center}
+.strip-row{gap:32px;min-height:48px;font-size:13px}
+.strip-row a,.fixture{text-decoration:none;color:inherit}
+.strip-row a{gap:7px;border-bottom:2px solid transparent;min-height:48px}
+.strip-row a[aria-current=page]{border-color:var(--brand);color:var(--brand)}
+.strip-row .flag,.fan-poll .flag,.fixture .flag,.chance .flag,.switch .flag{width:23px;box-shadow:0 0 0 1px #818a852e}
+.strip-row a>span{color:var(--muted);font-size:11px}
+.strip-row a small{font-size:12px;font-weight:550;padding-left:8px}
+.strip-row button{margin-left:auto;color:var(--brand);gap:4px;min-height:40px}
+.strip-row button::first-letter{text-transform:uppercase}
+.strip-row a:hover,.team-member:hover{color:var(--brand)}
+.match-list h2{margin:0 0 4px}
+.match-list h3,.match-list p{margin:14px 0}
+.fixture{display:block;text-align:left;width:100%;border-top:1px solid var(--line);padding:16px 0;font-size:15px;font-weight:600}
+.fixture:hover strong{text-decoration:underline}
+.fixture span{margin:9px 0;gap:10px}
+.fixture span b{margin-left:auto}
+.fixture strong{color:var(--brand);font-weight:600;font-size:13px;justify-content:space-between}
+.match-list details,.chance details{font-size:13px;line-height:1.5}
+summary{cursor:pointer;padding:10px 0;color:var(--brand);font-weight:600}
+.switch{margin:16px 0;padding:4px;background:var(--wash);border-radius:9px;gap:4px}
+.switch button{flex:1;min-height:39px;font-size:14px;color:var(--muted);border-radius:6px;padding:0 4px}
+.switch button[aria-pressed=true]{color:var(--brand);background:var(--surface);box-shadow:0 1px 3px #0f252618}
+.review-missed{pointer-events:auto;float:right;margin-left:12px;color:#88fada;text-decoration:underline}
+.review-missed:enabled:hover{color:white}
+.feed-title .language{border:1px solid var(--line);margin-left:6px;color:var(--brand);min-width:52px}
+.play [lang=hi]{font-family:'Nirmala UI',system-ui,sans-serif;font-size:15px}
+.chance,.tracking{border-bottom:1px solid var(--line);margin-bottom:22px;padding-bottom:20px}
+.chance-values,.momentum{justify-content:space-between;gap:8px}
+.chance-values{margin:18px 0 9px}
+.chance-values b{gap:9px;letter-spacing:-.3px;font-size:17px}
+.chance-values b:last-child{flex-direction:row-reverse}
+.chance svg[role=img]{width:100%;margin-top:12px}
+.odds{height:9px;border-radius:8px;background:var(--compare);overflow:hidden}
+.odds div{height:100%;background:var(--brand)}
+.momentum{margin:14px 0 4px;padding:12px 14px;background:var(--wash);border-radius:6px}
+.swing{margin:14px 0 4px;font-size:14px;line-height:1.5}
+.swing p{margin:3px 0}
+.swing .textbtn{display:inline-flex;align-items:center;min-height:36px}
+.chance details p,.map-content p{margin:4px 0 8px;color:var(--muted);font-size:13px}
+.map-content{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:20px;margin-bottom:12px}
+.map-content>div{min-width:0}
+.map-content>svg{display:block;width:100%;max-width:356px;margin:auto}
+.map-content select{cursor:pointer;display:block;width:100%;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:14px;margin:6px 0 16px;padding:10px}
+.map-content label{font-size:13px;color:var(--muted)}
+.key{flex-wrap:wrap;gap:6px;font-size:12px}
+.key span{border-radius:50%;display:inline-grid;place-items:center;font-weight:700;background:#4ef1af;color:#111;height:23px;width:23px}
+.key span:nth-child(2){background:#c6afff}
+.key span:nth-child(3){background:#ff8390}
+.team-member,.form-row{width:100%;text-align:left;min-height:50px;gap:12px;border-top:1px solid var(--line)}
+.team-member small{width:16px}
+.team-member span,.form-row b{margin-left:auto;font-size:13px}
+.team-member svg,.team-member span,.form-row span{color:var(--muted)}
+.team-member span{font-weight:500}
+.numbers{display:grid;grid-template-columns:repeat(4,1fr);padding:13px;gap:14px 6px;margin:12px 0 16px;background:var(--wash);border-radius:8px}
+.numbers b{display:block;font-size:18px}
+.back{min-height:40px;margin-bottom:8px}
+.form-row span:last-child{width:100px;text-align:right}
+.roster h3{margin:20px 0 10px}
+.award{color:var(--brand);font-size:13px;font-weight:600;gap:6px;margin:8px 0}
+.crowd{padding:14px var(--inset) 8px;border-bottom:1px solid var(--line)}
+.fan-poll,.emotes{gap:8px;margin-top:10px}
+.fan-poll button,.emotes button{border-radius:7px;flex:1;min-height:36px;font-size:13px}
+.fan-poll button{border:1px solid var(--border);padding:0 12px}
+.fan-poll button b{margin-left:auto}
+.emotes button{background:var(--wash);color:var(--brand);gap:5px}
+.emotes small{min-width:56px}
+.emotes button:hover,.fan-poll button:hover{background:var(--tint)}
+@media(max-width:1020px){
+  .strip-row{gap:20px}
+  .feed .tabs{gap:16px}
+  .map-content{gap:12px}
+}
+@media(max-width:850px){
+  [data-page]:not([data-page=match]) .strip{display:none}
+  .strip-row a small{display:none}
+  .strip-row,.strip-row a{min-height:44px}
+  .talk:has(.crowd) .stream{height:clamp(130px,100dvh - 540px,410px)}
+}
+@media(max-width:600px){
+  .strip-row{gap:16px}
+  .strip-row a{gap:4px;font-size:12px}
+  .strip-row .flag{width:18px}
+  .strip-row a .flag:nth-of-type(2),.strip-row button span,.strip-row button svg:last-child{display:none}
+  .strip-row button{font-size:12px;text-transform:capitalize;gap:5px}
+  .feed .tabs{gap:12px}
+  .feed-title{gap:3px}
+  .feed-title button{padding-inline:9px}
+  .feed-title .language{margin-left:auto;min-width:47px}
+  .map-content{display:block}
+  .map-content>svg{max-width:290px;margin-bottom:10px}
+  .map-content select{font-size:16px}
+  .momentum{font-size:12px;flex-wrap:wrap}
+  .chance-values b{font-size:15px;gap:6px}
+  .numbers b{font-size:16px}
+  .switch button{font-size:13px}
+  .roster .switch button{gap:5px}
+  .team-member{gap:6px}
+}
+@media(max-width:380px){
+  .strip-row{gap:10px}
+  .strip-row a{font-size:11px}
+  .strip-row .flag{display:none}
+  .feed .tabs{gap:9px}
+  .feed .tabs button{font-size:11.5px}
+  .feed-title button{padding-inline:6px}
+  .feed-title .language{min-width:42px}
+  .numbers{grid-template-columns:repeat(2,1fr)}
+  .switch button{font-size:12px}
+  .switch .flag{width:17px}
+  .hero .meta{font-size:10.5px}
+}

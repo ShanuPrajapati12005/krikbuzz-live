@@ -14,6 +14,7 @@ export function appendDelivery(balls, ball) {
 export function createReplay(initial) {
   let cursor=initial.match.seq;
   let recent=initial.balls;
+  const review=[];
   const totals={from:cursor+1, count:0, runs:0, wickets:0, boundaries:0, teams:[]};
   return {
     get cursor(){return cursor;},
@@ -22,6 +23,8 @@ export function createReplay(initial) {
       if(kind!=='next') return kind;
       cursor=ball.seq;
       recent=appendDelivery(recent,ball);
+      if(review.length===12)review.shift();
+      review.push(ball);
       totals.count++;
       totals.runs+=ball.runs;
       totals.wickets+=Number(ball.wicket);
@@ -32,7 +35,7 @@ export function createReplay(initial) {
     finish(frame) {
       if (frame.type!=='sync'||frame.match.seq!==cursor) throw Error('Replay cursor mismatch');
       const {type,...state}=frame;
-      return {data:{...state,balls:recent},recovered:totals.count?{...totals,to:cursor}:null};
+      return {data:{...state,balls:recent},recovered:totals.count?{...totals,to:cursor,review}:null};
     },
   };
 }
@@ -42,10 +45,12 @@ export function reduceLive(state, message) {
     const {match,leaderboard,recap,...ball}=message;
     if (classifyDelivery(state.match.seq,ball.seq)!=='next') return state;
     return {
-      ...state,match,balls:appendDelivery(state.balls,ball),
+      ...state,match,support:{round:match.round,seq:ball.seq,reactions:{},votes:state.support?.round===ball.round?state.support.votes:{}},balls:appendDelivery(state.balls,ball),
       leaderboard:leaderboard??state.leaderboard,recap:recap??state.recap,
     };
   }
+  if(message.type==='support'&&message.support.seq===state.match.seq)return {...state,support:message.support};
+  if(message.type==='removed')return {...state,chat:state.chat.filter(c=>c.id!==message.id)};
   if(message.type==='chat') {
     if(state.chat.some(c=>c.id===message.id))return state;
     return {...state,chat:[...state.chat,message].slice(-50)};

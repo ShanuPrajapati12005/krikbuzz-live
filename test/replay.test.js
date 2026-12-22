@@ -27,6 +27,7 @@ test('new rounds trim the visible feed but retain the exact recovery summary',()
   assert.equal(data.balls.length,1);
   assert.equal(recovered.count,2);
   assert.equal(recovered.wickets,1);
+  assert.deepEqual(recovered.review.map(b=>b.seq),[41,42]);
   const live=reduceLive(data,{...ball(43,2),match:{seq:43},leaderboard:[{points:10}]});
   assert.deepEqual(live.balls.map(b=>b.seq),[42,43]);
   assert.equal(live.leaderboard[0].points,10);
@@ -38,4 +39,14 @@ test('late commentary updates its own ball, an older recap cannot rewind the lat
   assert.equal(current.balls[0].commentary,'Four!');
   const newest=reduceLive(current,{type:'summary',recap:{round:3,innings:1}});
   assert.equal(reduceLive(newest,{type:'summary',recap:{round:2,innings:2}}),newest);
+});
+
+test('team votes last one round, reactions last one ball and removals clear the chat',()=>{
+  const state={...seed,chat:[{id:1}],support:{round:1,seq:40,votes:{IND:2},reactions:{heart:1}}};
+  const next=reduceLive(state,{...ball(41),match:{round:1,seq:41}});
+  assert.deepEqual(next.support,{round:1,seq:41,votes:{IND:2},reactions:{}});
+  assert.equal(reduceLive(next,{type:'support',support:state.support}),next);
+  assert.deepEqual(reduceLive(next,{type:'removed',id:1}).chat,[]);
+  const fresh=reduceLive(next,{...ball(42,2),match:{round:2,seq:42}});
+  assert.deepEqual(fresh.support.votes,{});
 });
