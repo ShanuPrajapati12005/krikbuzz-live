@@ -128,25 +128,44 @@ function Talk({data,user,open,mode,setMode,live,visible}){
     {!ask&&<p className="note safety"><ShieldCheck size={14}/>Moderated chat · 5 messages per 10 seconds</p>}
   </section>;
 }
+// Use the regular signup route. Each visitor gets independent picks and chat limits.
+function demoFan(){
+  const randomId=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
+  const id=randomId();
+  return {name:'Fan '+id.slice(0,5).toUpperCase(),email:id+'@demo.test',password:randomId()};
+}
 function Auth({onUser,close}){
-  const [signup,setMode]=useState(false),[busy,set]=useState(false),[error,fail]=useState('');
-  async function submit(e){
-    e.preventDefault(); const body=Object.fromEntries(new FormData(e.currentTarget));
-    set(true);fail('');
+  const [signup,setMode]=useState(false),[busy,setBusy]=useState(''),[error,fail]=useState('');
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
+  async function authenticate(action,body){
+    if(busy)return;
+    setBusy(action);fail('');
     try{
-      const {token,user}=await api('/api/auth/'+(signup?'signup':'login'),body);
-      localStorage.setItem('token',token);onUser(user);close();
-    }catch(e){fail(e.message);}finally{set(false);}
+      if(action==='demo')body=demoFan();
+      const {token,user}=await api('/api/auth/'+(action==='login'?'login':'signup'),body);
+      if(!active.current)return;
+      localStorage.setItem('token',token);
+      onUser(user);close();
+    }catch(e){fail(e.message);}finally{setBusy('');}
+  }
+  function submit(e){
+    e.preventDefault();
+    authenticate(signup?'signup':'login',Object.fromEntries(new FormData(e.currentTarget)));
   }
   return <><h2><UserRound/>{signup?'Create fan account':'Sign in to Krikbuzz'}</h2><p>Lock predictions, earn points and chat with fans.</p>
     <form className="auth" onSubmit={submit}>
       {signup&&<label>Display name<input required name="name" autoComplete="nickname" maxLength={40}/></label>}
       <label>Email<input required type="email" name="email" spellCheck={false} autoComplete="email" maxLength={254}/></label>
-      <label>Password<input required type="password" name="password" minLength={8} placeholder="At least 8 characters" autoComplete={signup?'new-password':'current-password'}/></label>
+      <label>Password<input required type="password" name="password" minLength={8} maxLength={128} placeholder="At least 8 characters" autoComplete={signup?'new-password':'current-password'}/></label>
       {error&&<p className="error" role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{busy?'Please wait…':signup?'Create account':'Sign in'}<ArrowRight size={17}/></button>
+      <button className="primary" disabled={!!busy}>{busy&&busy!=='demo'?'Please wait…':signup?'Create account':'Sign in'}<ArrowRight size={17}/></button>
     </form>
-    <button className="more" onClick={()=>{setMode(!signup);fail('');}}>{signup?'Already a fan? Sign in':'New here? Create an account'}</button></>;
+    <button className="more" disabled={!!busy} onClick={()=>{setMode(!signup);fail('');}}>{signup?'Already a fan? Sign in':'New here? Create an account'}</button>
+    {!signup&&<div className="demo-fan">
+      <button disabled={!!busy} onClick={()=>authenticate('demo')} aria-describedby="demo-note">{busy==='demo'?'Joining…':'Try as a demo fan'}</button>
+      <small id="demo-note">No email needed. Access ends when you sign out.</small>
+    </div>}</>;
 }
 function Modal({close,children,title}){
   const dialog=useRef();
@@ -281,7 +300,7 @@ function App(){
     </>}</div>}
     {modal&&<Modal close={close} title={({signin:'Fan sign in',account:'Account',leaders:'Leaderboard',catch:'Catch up',rules:'How to play'})[modal]}>
       {modal==='signin'&&<Auth onUser={setUser} close={close}/>}
-      {modal==='account'&&user&&<><h2><UserRound/>{user.name}</h2><p>{user.email} · {user.role}</p>{user.role==='admin'&&<button className="more" onClick={()=>api(base+'/simulate',{}).then(()=>tell('Delivery added')).catch(e=>tell(e.message))}>Simulate one ball</button>}<button className="primary" onClick={signOut}><LogOut size={17}/>Sign out</button></>}
+      {modal==='account'&&user&&<><h2><UserRound/>{user.name}</h2><p>{/^[a-f0-9]{32}@demo\.test$/.test(user.email)?'Demo fan · Signing out ends access to this profile.':user.email+' · '+user.role}</p>{user.role==='admin'&&<button className="more" onClick={()=>api(base+'/simulate',{}).then(()=>tell('Delivery added')).catch(e=>tell(e.message))}>Simulate one ball</button>}<button className="primary" onClick={signOut}><LogOut size={17}/>Sign out</button></>}
       {modal==='leaders'&&<Board rows={data?.leaderboard||[]} user={user}/>}
       {modal==='catch'&&<Catchup balls={data.balls} lastResult={data.match.lastResult}/>}
       {modal==='rules'&&<><h2><Target/>How to play</h2><p>Choose how many runs the batting team will score in the next over. Extras count. Sign in and lock your pick before the first delivery, even if it’s a wide.</p><p>Earn 10 points for the right range, 3 for the neighbouring range, or 0 otherwise. A pick for an unplayed over is cancelled.</p><button className="primary" onClick={close}>Got it</button></>}

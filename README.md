@@ -28,7 +28,8 @@ Copy [.env.example](.env.example) to `.env` for local overrides. Keep the real f
 | ADMIN_EMAIL and ADMIN_PASSWORD | Optional first-run admin provision. Use a new email and a unique password of at least 14 characters. |
 
 - **Guest** — Open the home page directly. Scores, Q&A, recent chat and the leaderboard are public.
-- **Fan** — Select Sign in, then Create an account. Use a unique email and an 8–128 character password. Test with a disposable account. No shared account is preloaded. Provision a judge-only test fan on the live instance before submission.
+- **Test fan** — Choose **Sign in → Try as a demo fan**. Each tester gets a fresh fan account through the normal signup route, so two judges can predict the same over independently. The browser generates a random address under `demo.test` and a disposable password. Only the session token is saved in the browser. Access ends on sign-out or session expiry. The account, chat messages and predictions remain in the demo database.
+- **Returning fan** — Choose **Sign in → New here? Create an account** with a display name, unique email and an 8–128 character test password. Sign out and sign back in with the same details to test the login route.
 - **Admin** — Set both admin variables before starting. The first boot creates that account. Later restarts preserve the stored credentials. The app refuses to promote an existing fan with that email. Use a local test instance to verify manual simulation. Never put the real admin credentials in a public repo.
 
 ## Contract
@@ -80,7 +81,7 @@ docker run --rm -p 127.0.0.1:3100:3000 -v krikbuzz-data:/data krikbuzz-live
 
 ## Verify
 
-With Google Chrome installed, `npm run test:ui` builds the client and launches a temporary local match in a fresh browser context. Use `BROWSER_CHANNEL=msedge` for an installed Edge browser. The test uses in-memory SQLite and scripted deliveries. It checks for horizontal page overflow at nine widths from 320 to 1366 CSS pixels, tests both innings, verifies a scored prediction and checks an offline reload followed by a two-delivery replay. It runs automated axe checks on selected views. Manual screen reader and physical mobile tests remain useful.
+With Google Chrome installed, `npm run test:ui` builds the client and launches a temporary local match in a fresh browser context. Use `BROWSER_CHANNEL=msedge` for an installed Edge browser. The test uses in-memory SQLite and scripted deliveries. It checks for horizontal page overflow at nine widths from 320 to 1366 CSS pixels, tests both innings, verifies a scored prediction, switches between a demo fan and a returning fan and checks an offline reload followed by a two-delivery replay. It runs automated axe checks on selected views. Manual screen reader and physical mobile tests remain useful.
 
 Run `npm test` for scoring, auth and replay tests. Use a second terminal while the app runs to test the network endpoint.
 
@@ -99,6 +100,7 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | OpenAI image generation | Created a stadium backdrop for the first design. | Removed the image from the build and offline cache when the over chart replaced it. |
 | ChatGPT / Codex, 22 Dec | Reviewed the ChaiUI page layout and built a custom scoreboard, over selector and end-of-over commentary rows. | Tested over selection by keyboard and pointer, live updates during review, a change of innings and accessible labels in Chrome. |
 | ChatGPT / Codex, 22 Dec | Changed commentary to request a fresh choice for every live ball and restricted unsupported questions. | Simulated out-of-order replies, rate limits and irrelevant model selections. Live credentials are still required. |
+| ChatGPT / Codex, 22 Dec | Added an individual demo fan sign-in for reviewers. | Verified session restoration, a locked prediction, sign-out and returning to the original fan through password login in Chrome. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).

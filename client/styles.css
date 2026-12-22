@@ -299,7 +299,10 @@ body:has(dialog[open]){overflow:hidden}
 .modal h2{padding-right:28px;margin-bottom:16px}
 .modal>p{color:var(--muted);margin:14px 0}
 .auth label{display:grid;gap:6px;margin:15px 0;font-size:13px;font-weight:600}
-.auth input{font-weight:400}
+.auth input{font-size:16px;font-weight:400;min-width:0;width:100%}
+.demo-fan{border-top:1px solid var(--line);padding-top:18px;text-align:center}
+.demo-fan button{display:flex;width:100%;min-height:44px;color:var(--brand);border-radius:7px;background:var(--tint)}
+.demo-fan small{display:block;margin-top:8px}
 .error{color:var(--error);font-size:13px;padding-top:8px}
 .rank{gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
 .rank strong{color:var(--brand)}
