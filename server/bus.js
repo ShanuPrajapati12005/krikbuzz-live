@@ -27,7 +27,7 @@ export function subscribe(url,channel,onMessage,offline){
     await redis.subscribe(channel,data=>{
       try{
         const frame=JSON.parse(data);
-        if(['ball','chat','commentary','summary'].includes(frame.type))onMessage(frame);
+        if(['ball','chat','support','removed','commentary','summary'].includes(frame.type))onMessage(frame);
       }catch{offline();}
     });
     subscribed=true;

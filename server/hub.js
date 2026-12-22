@@ -13,18 +13,20 @@ export function createHub(server,store,screenState,{publish,available=()=>true}=
   const ready = ws=>ws.readyState===WebSocket.OPEN;
   server.on('upgrade',(request,socket,head)=>{
     if(!available()){socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');return;}
-    let since, wantsSync;
+    let since,wantsSync,match;
     try {
       const url = new URL(request.url,'http://localhost');
-      check(url.pathname==='/ws' && url.searchParams.get('matchId')==='demo',404,'Unknown match');
+      match=store.forMatch(url.searchParams.get('matchId'));
+      check(url.pathname==='/ws' && match,404,'Unknown match');
       since = cursor(url.searchParams.get('since'));
       wantsSync = url.searchParams.get('view') === 'scorecard';
-      check(since<=store.state().seq,400,'Invalid cursor');
+      check(since<=match.state().seq,400,'Invalid cursor');
     } catch {
       socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
       return;
     }
     hub.handleUpgrade(request,socket,head,ws=>{
+      ws.matchId=match.id;
       ws.alive = true;
       ws.on('error',()=>ws.terminate());
       ws.on('pong',()=>{ws.alive=true;});
@@ -33,7 +35,7 @@ export function createHub(server,store,screenState,{publish,available=()=>true}=
       const pump = ()=>{
         if (!ready(ws)) return;
         if (ws.bufferedAmount > 512*1024) { setTimeout(pump,30).unref(); return; }
-        const {rows:pending,sync}=store.replayPage(ws.cursor,wantsSync?screenState:null);
+        const {rows:pending,sync}=match.replayPage(ws.cursor,wantsSync?()=>screenState(match):null);
         if (!pending.length) {
           // This transition has no await. A live tick cannot slip between reading the log and switching modes.
           // The optional browser-only marker contains the authoritative state at this exact cursor.
@@ -55,7 +57,7 @@ export function createHub(server,store,screenState,{publish,available=()=>true}=
     const data = JSON.stringify(message);
     publish?.(data);
     for (const ws of hub.clients) {
-      if (!ready(ws) || ws.replaying) continue;
+      if (ws.matchId!==message.matchId || !ready(ws) || ws.replaying) continue;
       if (ws.bufferedAmount > 1024*1024) {ws.terminate(); continue;}
       if (message.type==='ball') {
         if (ws.cursor>=message.seq) continue;
@@ -73,10 +75,10 @@ export function createHub(server,store,screenState,{publish,available=()=>true}=
   },20000);
   ping.unref();
   // A disconnected subscriber cannot serve live sockets. Reconnect through the log.
-  function resync(through=Infinity) {
-    for(const ws of hub.clients) if(ready(ws)&&!ws.replaying&&ws.cursor<through)ws.close(1013,'Reconnect for replay');
+  function resync(through=Infinity,id) {
+    for(const ws of hub.clients) if(ready(ws)&&(!id||id===ws.matchId)&&(through===Infinity||(!ws.replaying&&ws.cursor<through)))ws.close(1013,'Reconnect for replay');
   }
-  return {broadcast,resync,count:()=>hub.clients.size, close(){
+  return {broadcast,resync,count:id=>id?[...hub.clients].filter(ws=>ws.matchId===id).length:hub.clients.size, close(){
     clearInterval(ping);
     for (const ws of hub.clients) ws.terminate();
     hub.close();

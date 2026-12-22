@@ -1,3 +1,4 @@
+import {fixtures} from './fixtures.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -28,18 +29,23 @@ export function openStore(path,readOnly=false) {
     CREATE TABLE IF NOT EXISTS sessions(
       digest TEXT PRIMARY KEY, uid INTEGER REFERENCES users, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS matches(id TEXT PRIMARY KEY, state TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS balls(
-      seq INTEGER PRIMARY KEY, round INTEGER NOT NULL, innings INTEGER NOT NULL, payload TEXT NOT NULL);
-    CREATE INDEX IF NOT EXISTS innings_balls ON balls(round,innings,seq);
-    CREATE TABLE IF NOT EXISTS predictions(
-      uid INTEGER REFERENCES users, round INTEGER, innings INTEGER, over INTEGER, bucket TEXT NOT NULL,
-      points INTEGER, actual INTEGER, PRIMARY KEY(uid,round,innings,over));
-    CREATE INDEX IF NOT EXISTS settle ON predictions(round,innings,over);
-    CREATE TABLE IF NOT EXISTS chat(
-      id INTEGER PRIMARY KEY, uid INTEGER REFERENCES users, text TEXT NOT NULL, ts INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS deliveries(
+      match_id TEXT, seq INTEGER, round INTEGER NOT NULL, innings INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(match_id,seq));
+    CREATE INDEX IF NOT EXISTS fixture_innings ON deliveries(match_id,round,innings,seq);
+    CREATE TABLE IF NOT EXISTS picks(
+      match_id TEXT,uid INTEGER REFERENCES users, round INTEGER, innings INTEGER, over INTEGER, bucket TEXT NOT NULL,
+      points INTEGER, actual INTEGER, settled_at INTEGER, PRIMARY KEY(match_id,uid,round,innings,over));
+    CREATE INDEX IF NOT EXISTS fixture_settle ON picks(match_id,round,innings,over);
+    CREATE TABLE IF NOT EXISTS messages(
+      id INTEGER PRIMARY KEY, match_id TEXT, uid INTEGER REFERENCES users, text TEXT NOT NULL, ts INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS fixture_messages ON messages(match_id,id);
+    CREATE TABLE IF NOT EXISTS fan_votes(
+      match_id TEXT, round INTEGER, uid INTEGER REFERENCES users, choice TEXT NOT NULL, PRIMARY KEY(match_id,round,uid));
+    CREATE TABLE IF NOT EXISTS cheers(
+      match_id TEXT, seq INTEGER, uid INTEGER REFERENCES users, kind TEXT NOT NULL, PRIMARY KEY(match_id,seq,uid));
     CREATE TABLE IF NOT EXISTS push_subscriptions(
       endpoint TEXT PRIMARY KEY, auth TEXT NOT NULL, p256dh TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS recaps(round INTEGER,innings INTEGER, summary TEXT, PRIMARY KEY(round, innings));
+    CREATE TABLE IF NOT EXISTS summaries(match_id TEXT,round INTEGER,innings INTEGER,summary TEXT,PRIMARY KEY(match_id,round,innings));
   `);
   const statements = new Map();
   function sql(source) {
@@ -51,124 +57,180 @@ export function openStore(path,readOnly=false) {
     try { const result = fn(); db.exec('COMMIT'); return result; }
     catch (error) { db.exec('ROLLBACK'); throw error; }
   }
-  // Pin the replay tail and its browser snapshot to one WAL read transaction.
-  function replayPage(after,snapshot) {
-    db.exec('BEGIN');
-    try {
-      const rows=balls(after,100);
-      return {rows,sync:!rows.length&&snapshot?snapshot():null};
-    } finally {db.exec('ROLLBACK');}
-  }
-  if(!readOnly)sql("INSERT OR IGNORE INTO matches VALUES ('demo',?)").run(JSON.stringify(newMatch()));
-  function state() { return JSON.parse(sql("SELECT state FROM matches WHERE id='demo'").get().state); }
-  function save(s) { sql("UPDATE matches SET state=? WHERE id='demo'").run(JSON.stringify(s)); }
-  const read = row => JSON.parse(row.payload);
-  function balls(since=0,limit=100) {
-    return sql('SELECT payload FROM balls WHERE seq>? ORDER BY seq LIMIT ?').all(since,limit).map(read);
-  }
-  function inningsBalls(round, innings) {
-    return sql('SELECT payload FROM balls WHERE round=? AND innings=? ORDER BY seq').all(round,innings).map(read);
-  }
-  function deliver(outcome, now) {
-    return tx(()=>{
-      const {state:s,ball:b} = play(state(),outcome,now);
-      b.commentary = basicLine(b);
-      b.source = 'scorecard';
-      sql('INSERT INTO balls VALUES (?,?,?,?)').run(b.seq,b.round,b.innings,JSON.stringify(b));
-      if (b.overEnd) {
-        for (const bucket of buckets) {
-          sql('UPDATE predictions SET points=?, actual=? WHERE round=? AND innings=? AND over=? AND bucket=? AND points IS NULL')
-            .run(pointsFor(bucket,b.overRuns),b.overRuns,b.round,b.innings,b.over,bucket);
+  if(!readOnly&&db.prepare('PRAGMA user_version').get().user_version===0)tx(()=>{
+    // Preserve the original demo tables as a read-only migration source.
+    if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='balls'").get())db.exec(`
+      INSERT INTO deliveries SELECT 'demo',seq,round,innings,payload FROM balls;
+      INSERT INTO picks SELECT 'demo',uid,round,innings,over,bucket,points,actual,NULL FROM predictions;
+      INSERT INTO messages SELECT id,'demo',uid,text,ts FROM chat;
+      INSERT INTO summaries SELECT 'demo',round,innings,summary FROM recaps;
+    `);
+    db.exec('PRAGMA user_version=1');
+  });
+  const scopes=new Map();
+  function scope(id) {
+    // Pin the replay tail and its browser snapshot to one WAL read transaction.
+    function replayPage(after,snapshot) {
+      db.exec('BEGIN');
+      try {
+        const rows=balls(after,100);
+        return {rows,sync:!rows.length&&snapshot?snapshot():null};
+      } finally {db.exec('ROLLBACK');}
+    }
+    if(!readOnly)sql("INSERT OR IGNORE INTO matches VALUES (?,?)").run(id,JSON.stringify(newMatch(1,0,null,null,id)));
+    function state() { return JSON.parse(sql("SELECT state FROM matches WHERE id=?").get(id).state); }
+    function save(s) { sql("UPDATE matches SET state=? WHERE id=?").run(JSON.stringify(s),id); }
+    const read = row => JSON.parse(row.payload);
+    function balls(since=0,limit=100) {
+      return sql('SELECT payload FROM deliveries WHERE match_id=? AND seq>? ORDER BY seq LIMIT ?').all(id,since,limit).map(read);
+    }
+    function inningsBalls(round, innings) {
+      return sql('SELECT payload FROM deliveries WHERE match_id=? AND round=? AND innings=? ORDER BY seq').all(id,round,innings).map(read);
+    }
+    function deliver(outcome, now) {
+      return tx(()=>{
+        const {state:s,ball:b} = play(state(),outcome,now);
+        b.commentary = basicLine(b);
+        b.source = 'scorecard';
+        sql('INSERT INTO deliveries VALUES (?,?,?,?,?)').run(id,b.seq,b.round,b.innings,JSON.stringify(b));
+        if (b.overEnd) {
+          for (const bucket of buckets) {
+            sql('UPDATE picks SET points=?, actual=?, settled_at=? WHERE match_id=? AND round=? AND innings=? AND over=? AND bucket=? AND points IS NULL')
+              .run(pointsFor(bucket,b.overRuns),b.overRuns,b.ts,id,b.round,b.innings,b.over,bucket);
+          }
         }
+        if (b.inningsEnd) {
+          s.summary=summaryFor(s,inningsBalls(b.round,b.innings));
+          sql('INSERT INTO summaries VALUES (?,?,?,?)').run(id,b.round,b.innings,JSON.stringify(s.summary));
+          // A completed chase or all-out innings can cancel a future over.
+          sql('DELETE FROM picks WHERE match_id=? AND round=? AND innings=? AND points IS NULL').run(id,b.round,b.innings);
+        }
+        save(s);
+        return {state:s,ball:b};
+      });
+    }
+    function updateComment(b,commentary) {
+      const updated = {...b,commentary,source:'gemini'};
+      sql('UPDATE deliveries SET payload=? WHERE match_id=? AND seq=?').run(JSON.stringify(updated),id,b.seq);
+      return updated;
+    }
+    function recap() {
+      const row = sql('SELECT * FROM summaries WHERE match_id=? ORDER BY round DESC,innings DESC LIMIT 1').get(id);
+      return row && {...JSON.parse(row.summary),round:row.round,innings:row.innings};
+    }
+    function updateRecap(round, innings, summary) {
+      sql('UPDATE summaries SET summary=? WHERE match_id=? AND round=? AND innings=?').run(JSON.stringify(summary),id,round,innings);
+    }
+    function predict(uid, {round,innings,over,bucket}) {
+      check(buckets.includes(bucket) && Number.isInteger(over) && [1,2].includes(innings),400,'Use a valid innings, over and runs bucket.');
+      return tx(()=>{
+        const open=market(state());
+        check(open && open.innings===innings && open.over===over && (round===undefined || open.round===round),409,'That over is locked. Pick the next open over.');
+        const result=sql('INSERT OR IGNORE INTO picks(match_id,uid,round,innings,over,bucket) VALUES (?,?,?,?,?,?)').run(id,uid,open.round,innings,over,bucket);
+        check(result.changes,409,'You already picked this over.');
+        return {...open,bucket};
+      });
+    }
+    function picks(uid) {
+      return sql('SELECT round, innings, over, bucket, points, actual FROM picks WHERE match_id=? AND uid=? ORDER BY round DESC,innings DESC,over DESC LIMIT 10').all(id,uid);
+    }
+    function subscribe({endpoint,keys}){
+      const row=sql('INSERT OR IGNORE INTO push_subscriptions VALUES (?,?,?)').run(endpoint,keys.auth,keys.p256dh);
+      check(row.changes||sql('SELECT 1 FROM push_subscriptions WHERE endpoint=? AND auth=? AND p256dh=?').get(endpoint,keys.auth,keys.p256dh),409,'Refresh the browser subscription.');
+    }
+    function forget({endpoint,keys}){
+      if(db.isOpen)sql('DELETE FROM push_subscriptions WHERE endpoint=? AND auth=?').run(endpoint,keys.auth);
+    }
+    function subscriptions(){
+      return sql('SELECT * FROM push_subscriptions').all().map(({endpoint,auth,p256dh})=>({endpoint,keys:{auth,p256dh}}));
+    }
+    function participation() {
+      const next=market(state());
+      const picks=next?sql('SELECT bucket,COUNT(*) AS votes FROM picks WHERE match_id=? AND round=? AND innings=? AND over=? GROUP BY bucket')
+        .all(id,next.round,next.innings,next.over):[];
+      return {next, votes:Object.fromEntries(buckets.map(bucket=>[bucket,picks.find(x=>x.bucket===bucket)?.votes??0]))};
+    }
+    function leaders(weekly=false) {
+      return sql(`SELECT users.id AS userId, name, sum(points) AS points, count(*) AS played, sum(points=10) AS correct
+        FROM picks JOIN users ON users.id=uid WHERE match_id=? AND points IS NOT NULL AND (?=0 OR settled_at>=?) GROUP BY uid
+        ORDER BY points DESC, correct DESC, uid ASC LIMIT 100`).all(id,Number(weekly),Date.now()-7*86400000).map((r,i)=>({...r,rank:i+1}));
+    }
+    function chat(uid,text,ts) {
+      sql('INSERT INTO messages(match_id,uid,text,ts) VALUES (?,?,?,?)').run(id,uid,text,ts);
+      return messages(1)[0];
+    }
+    function messages(count=50) {
+      return sql('SELECT messages.id,uid AS userId,name,text,ts FROM messages JOIN users ON users.id=uid WHERE match_id=? ORDER BY messages.id DESC LIMIT ?').all(id,count).reverse();
+    }
+    function profile(uid){
+      const rows=sql('SELECT points FROM picks WHERE uid=? AND match_id=? AND points IS NOT NULL ORDER BY round DESC,innings DESC,over DESC').all(uid,id);
+      let streak=0,best=0;
+      for(const row of rows){streak=row.points===10?streak+1:0;best=Math.max(streak,best);}
+      const miss=rows.findIndex(p=>p.points!==10);
+      return {played:rows.length,exact:rows.filter(p=>p.points===10).length,points:rows.reduce((n,p)=>n+p.points,0),
+        streak:miss===-1?rows.length:miss,best};
+    }
+    function support(s=state()){
+      const votes=sql('SELECT choice,count(*) n FROM fan_votes WHERE match_id=? AND round=? GROUP BY choice').all(id,s.round);
+      const reactions=sql('SELECT kind,count(*) n FROM cheers WHERE match_id=? AND seq=? GROUP BY kind').all(id,s.seq);
+      return {seq:s.seq,round:s.round,votes:Object.fromEntries(votes.map(v=>[v.choice,v.n])),reactions:Object.fromEntries(reactions.map(v=>[v.kind,v.n]))};
+    }
+    function respond(uid,{round,choice,seq,kind}){
+      const s=state();
+      check(round===s.round,409,'This match has ended.');
+      if(choice!==undefined){
+        check(fixtures[id].includes(choice),400,'Select a team.');
+        sql('INSERT INTO fan_votes VALUES(?,?,?,?) ON CONFLICT(match_id,round,uid) DO UPDATE SET choice=excluded.choice').run(id,round,uid,choice);
+      }else{
+        check(s.seq>0&&seq===s.seq,409,'The next ball arrived. React to that one.');
+        check(['clap','fire','heart'].includes(kind),400,'Unknown reaction.');
+        sql('INSERT INTO cheers VALUES(?,?,?,?) ON CONFLICT(match_id,seq,uid) DO UPDATE SET kind=excluded.kind').run(id,seq,uid,kind);
       }
-      if (b.inningsEnd) {
-        s.summary=summaryFor(s,inningsBalls(b.round,b.innings));
-        sql('INSERT INTO recaps VALUES (?,?,?)').run(b.round,b.innings,JSON.stringify(s.summary));
-        // A completed chase or all-out innings can cancel a future over.
-        sql('DELETE FROM predictions WHERE round=? AND innings=? AND points IS NULL').run(b.round,b.innings);
-      }
-      save(s);
-      return {state:s,ball:b};
-    });
+      return support(s);
+    }
+    function hide(messageId){
+      check(sql('DELETE FROM messages WHERE match_id=? AND id=?').run(id,messageId).changes,404,'Message not found.');
+    }
+    function completed(limit=6){
+      return sql('SELECT round FROM summaries WHERE match_id=? AND innings=2 ORDER BY round DESC LIMIT ?').all(id,limit).map(({round})=>{
+        const final=n=>JSON.parse(sql('SELECT payload FROM deliveries WHERE match_id=? AND round=? AND innings=? ORDER BY seq DESC LIMIT 1').get(id,round,n).payload);
+        const a=final(1),b=final(2);
+        return {id,round,ts:b.ts,first:a.score,second:b.score};
+      });
+    }
+    function archive(round){
+      const row=sql('SELECT summary FROM summaries WHERE match_id=? AND round=? AND innings=2').get(id,round);
+      check(row,404,'Result unavailable.');
+      return {balls:[...inningsBalls(round,1),...inningsBalls(round,2)],summary:JSON.parse(row.summary)};
+    }
+    async function register({name,email,password},role='fan') {
+      const salt=randomBytes(16).toString('hex');
+      const hash=(await passwordHash(password,salt)).toString('hex');
+      const row=sql('INSERT OR IGNORE INTO users(name,email,salt,hash,role) VALUES (?,?,?,?,?)').run(name,email,salt,hash,role);
+      check(row.changes,409,'Email already registered. Try signing in.');
+      return {id:row.lastInsertRowid,name,email,role};
+    }
+    function userByEmail(email) { return sql('SELECT * FROM users WHERE email=?').get(email); }
+    async function login(email,password) {
+      const record = userByEmail(email);
+      const hash = await passwordHash(password,record?.salt ?? 'missing-account');
+      check(record && timingSafeEqual(hash,Buffer.from(record.hash,'hex')),401,'Incorrect email or password.');
+      const {id,name,role}=record;
+      return {id,name,email,role};
+    }
+    function issue(user) {
+      const token = randomBytes(32).toString('base64url');
+      sql('DELETE FROM sessions WHERE expires<=?').run(Date.now());
+      sql('INSERT INTO sessions VALUES(?,?,?)').run(tokenHash(token),user.id,Date.now()+7*86400000);
+      return {token,user};
+    }
+    function session(token) {
+      return sql('SELECT id,email,name,role FROM sessions JOIN users ON users.id=uid WHERE digest=? AND expires>?').get(tokenHash(token),Date.now());
+    }
+    function logout(token) { sql('DELETE FROM sessions WHERE digest=?').run(tokenHash(token)); }
+    return {id,forMatch:key=>scopes.get(key),completed,archive,profile,respond,support,hide,state,replayPage,subscribe,forget,subscriptions,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
+      register,login,issue,session,logout,userByEmail,close:()=>db.close()};
   }
-  function updateComment(b,commentary) {
-    const updated = {...b,commentary,source:'gemini'};
-    sql('UPDATE balls SET payload=? WHERE seq=?').run(JSON.stringify(updated),b.seq);
-    return updated;
-  }
-  function recap() {
-    const row = sql('SELECT * FROM recaps ORDER BY round DESC,innings DESC LIMIT 1').get();
-    return row && {...JSON.parse(row.summary),round:row.round,innings:row.innings};
-  }
-  function updateRecap(round, innings, summary) {
-    sql('UPDATE recaps SET summary=? WHERE round=? AND innings=?').run(JSON.stringify(summary),round,innings);
-  }
-  function predict(uid, {round,innings,over,bucket}) {
-    check(buckets.includes(bucket) && Number.isInteger(over) && [1,2].includes(innings),400,'Use a valid innings, over and runs bucket.');
-    return tx(()=>{
-      const open=market(state());
-      check(open && open.innings===innings && open.over===over && (round===undefined || open.round===round),409,'That over is locked. Pick the next open over.');
-      const result=sql('INSERT OR IGNORE INTO predictions(uid,round,innings,over,bucket) VALUES (?,?,?,?,?)').run(uid,open.round,innings,over,bucket);
-      check(result.changes,409,'You already picked this over.');
-      return {...open,bucket};
-    });
-  }
-  function picks(uid) {
-    return sql('SELECT round, innings, over, bucket, points, actual FROM predictions WHERE uid=? ORDER BY round DESC,innings DESC,over DESC LIMIT 10').all(uid);
-  }
-  function subscribe({endpoint,keys}){
-    const row=sql('INSERT OR IGNORE INTO push_subscriptions VALUES (?,?,?)').run(endpoint,keys.auth,keys.p256dh);
-    check(row.changes||sql('SELECT 1 FROM push_subscriptions WHERE endpoint=? AND auth=? AND p256dh=?').get(endpoint,keys.auth,keys.p256dh),409,'Refresh the browser subscription.');
-  }
-  function forget({endpoint,keys}){
-    if(db.isOpen)sql('DELETE FROM push_subscriptions WHERE endpoint=? AND auth=?').run(endpoint,keys.auth);
-  }
-  function subscriptions(){
-    return sql('SELECT * FROM push_subscriptions').all().map(({endpoint,auth,p256dh})=>({endpoint,keys:{auth,p256dh}}));
-  }
-  function participation() {
-    const next=market(state());
-    const picks=next?sql('SELECT bucket,COUNT(*) AS votes FROM predictions WHERE round=? AND innings=? AND over=? GROUP BY bucket')
-      .all(next.round,next.innings,next.over):[];
-    return {next, votes:Object.fromEntries(buckets.map(bucket=>[bucket,picks.find(x=>x.bucket===bucket)?.votes??0]))};
-  }
-  function leaders() {
-    return sql(`SELECT users.id AS userId, name, sum(points) AS points, count(*) AS played, sum(points=10) AS correct
-      FROM predictions JOIN users ON users.id=uid WHERE points IS NOT NULL GROUP BY uid
-      ORDER BY points DESC, correct DESC, uid ASC LIMIT 100`).all().map((r,i)=>({...r,rank:i+1}));
-  }
-  function chat(uid,text,ts) {
-    const {lastInsertRowid} = sql('INSERT INTO chat(uid,text,ts) VALUES (?,?,?)').run(uid,text,ts);
-    return messages(1)[0];
-  }
-  function messages(count=50) {
-    return sql('SELECT chat.id,uid AS userId,name,text,ts FROM chat JOIN users ON users.id=uid ORDER BY chat.id DESC LIMIT ?').all(count).reverse();
-  }
-  async function register({name,email,password},role='fan') {
-    const salt=randomBytes(16).toString('hex');
-    const hash=(await passwordHash(password,salt)).toString('hex');
-    const row=sql('INSERT OR IGNORE INTO users(name,email,salt,hash,role) VALUES (?,?,?,?,?)').run(name,email,salt,hash,role);
-    check(row.changes,409,'Email already registered. Try signing in.');
-    return {id:row.lastInsertRowid,name,email,role};
-  }
-  function userByEmail(email) { return sql('SELECT * FROM users WHERE email=?').get(email); }
-  async function login(email,password) {
-    const record = userByEmail(email);
-    const hash = await passwordHash(password,record?.salt ?? 'missing-account');
-    check(record && timingSafeEqual(hash,Buffer.from(record.hash,'hex')),401,'Incorrect email or password.');
-    const {id,name,role}=record;
-    return {id,name,email,role};
-  }
-  function issue(user) {
-    const token = randomBytes(32).toString('base64url');
-    sql('DELETE FROM sessions WHERE expires<=?').run(Date.now());
-    sql('INSERT INTO sessions VALUES(?,?,?)').run(tokenHash(token),user.id,Date.now()+7*86400000);
-    return {token,user};
-  }
-  function session(token) {
-    return sql('SELECT id,email,name,role FROM sessions JOIN users ON users.id=uid WHERE digest=? AND expires>?').get(tokenHash(token),Date.now());
-  }
-  function logout(token) { sql('DELETE FROM sessions WHERE digest=?').run(tokenHash(token)); }
-  return {state,replayPage,subscribe,forget,subscriptions,participation,balls,inningsBalls,deliver,updateComment,recap,updateRecap,predict,picks,leaders,chat,messages,
-    register,login,issue,session,logout,userByEmail,close:()=>db.close()};
+  for(const id of Object.keys(fixtures))scopes.set(id,scope(id));
+  return scopes.get('demo');
 }

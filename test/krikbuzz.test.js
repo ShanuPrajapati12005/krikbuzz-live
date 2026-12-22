@@ -1,3 +1,4 @@
+import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -295,4 +296,88 @@ test('local viewer-only mode saves deliveries without spending quota on an empty
   await once(ws,'open');
   tick(6);
   assert.equal(requests,1);
+});
+
+test('two fixtures keep distinct cursors, chat, voting, prediction points and archive',async t=>{
+  const {api,tick,open,url,store}=await setup(t,{admin:{email:'office@example.test',password:'test-admin-fixture'}});
+  const {token}=await api('auth/signup',fan,null,201);
+  const desk=await api('auth/login',{email:'office@example.test',password:'test-admin-fixture'});
+  const other='matches/rivals/';
+  const client=open(url.replace('http','ws')+'/ws?matchId=rivals&since=0');
+  t.after(()=>client.terminate());
+  await once(client,'open');
+  const received=once(client,'message');
+  for(const route of [match,other])await api(route+'predictions',{innings:1,over:1,bucket:'0-5'},token,201);
+  tick(4);
+  tick(1,'rivals');
+  const frame=JSON.parse((await received)[0]);
+  assert.equal(frame.matchId,'rivals');
+  assert.equal(frame.seq,1);
+  assert.equal(frame.team,'ENG');
+  assert.equal((await api(match+'balls?since=0')).balls.length,1);
+  const {message}=await api(other+'chat',{text:'Come on England'},token,201);
+  assert.equal((await api(match+'chat')).messages.length,0);
+  await api(other+'admin/remove',{id:message.id},token,403);
+  await api(match+'admin/remove',{id:message.id},desk.token,404);
+  await api(other+'admin/remove',{id:message.id},desk.token);
+  assert.equal((await api(other+'chat')).messages.length,0);
+  await api(other+'support',{round:1,choice:'IND'},token,400);
+  await api(other+'support',{round:1,choice:'ENG'},token);
+  const second=await api(other+'support',{round:1,choice:'SA'},token);
+  assert.deepEqual(second.support.votes,{SA:1});
+  assert.deepEqual((await api(match)).support.votes,{});
+  await api(other+'support',{round:1,seq:1,kind:'fire'},token);
+  for(let i=0;i<10;i++)tick('W','rivals');
+  await api(other+'support',{round:1,seq:1,kind:'fire'},token,409);
+  assert.equal((await api(other+'profile',null,token)).streak,1);
+  assert.equal((await api(other+'leaderboard?period=week')).leaderboard[0].points,10);
+  assert.equal((await api(match+'leaderboard')).leaderboard.length,0);
+  tick(4,'rivals');
+  assert.match((await api(other+'ask',{question:'England score?'})).answer,/England finished on 1/);
+  assert.equal((await api(other+'ask',{question:'India score?'})).supported,false);
+  const recap=await api(other+'catchup',{through:11,after:0});
+  assert.equal(recap.through,11);
+  assert.equal(recap.highlights.length,3);
+  assert.equal((await api('schedule')).results[0].round,1);
+  assert.equal((await api(other+'rounds/1')).balls.length,12);
+  assert.equal((await api(other+'form')).rounds[0].batting['Ben Hartley'].runs,1);
+  assert.equal(store.state().seq,1);
+  assert.equal(tick(1,'rivals').round,2);
+  assert.equal(store.forMatch('rivals').state().lastResult.result,'South Africa won by 10 wickets');
+});
+
+test('simulated tracking and estimates respect extras, no shots, boundaries and final result',()=>{
+  let s=newMatch();
+  for(const x of ['Wd','Nb',0,1,4,6,...Array(10).fill('W'),6,6,6]){
+    const event=play(s,x);
+    const {tracking,firstChance}=event.ball;
+    assert(tracking.length>0&&tracking.length<=11);
+    assert.equal(!!tracking.shot,typeof x==='number'&&x>0);
+    assert(firstChance>=0&&firstChance<=100);
+    s=event.state;
+  }
+  assert(s.finished);
+});
+
+test('legacy demo log imports exactly once without changing its cursor',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'krikbuzz-migration-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const path=join(dir,'score.sqlite');
+  const db=new DatabaseSync(path);
+  const event=play(newMatch(),4);
+  db.exec(`CREATE TABLE matches(id TEXT PRIMARY KEY,state TEXT);
+    CREATE TABLE balls(seq INTEGER PRIMARY KEY,round INTEGER,innings INTEGER,payload TEXT);
+    CREATE TABLE predictions(uid,round,innings,over,bucket,points,actual);
+    CREATE TABLE chat(id,uid,text,ts);
+    CREATE TABLE recaps(round,innings,summary);`);
+  db.prepare("INSERT INTO matches VALUES ('demo',?)").run(JSON.stringify(event.state));
+  db.prepare('INSERT INTO balls VALUES (1,1,1,?)').run(JSON.stringify(event.ball));
+  db.close();
+  for(let i=0;i<2;i++){
+    const store=openStore(path);
+    assert.equal(store.balls().length,1);
+    assert.equal(store.state().seq,1);
+    assert.equal(store.forMatch('rivals').state().seq,0);
+    store.close();
+  }
 });
