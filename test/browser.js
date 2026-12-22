@@ -67,6 +67,20 @@ try{
   };
   await checkStadium();
   await inspect('day',true);
+  const desktop=name=>find('header nav').getByRole('button',{name,exact:true}).click();
+  const beside=await find('.predict').boundingBox();
+  const hero=await find('.hero').boundingBox();
+  assert.ok(beside.x>=hero.x+hero.width&&Math.abs(beside.y-hero.y)<2,'Predict sits beside live match');
+  await desktop('Predict');
+  await page.waitForFunction(()=>document.activeElement?.closest('.choices')!==null);
+  await desktop('Fan chat');
+  await find('.join').waitFor();
+  await desktop('Ask the match');
+  await page.waitForFunction(()=>document.activeElement?.name==='question');
+  await desktop('Leaderboard');
+  await find('dialog h2').filter({hasText:'Leaderboard'}).waitFor();
+  await page.keyboard.press('Escape');
+  await desktop('Match centre');
   const over2=page.getByRole('button',{name:/^Over 2,/});
   await over2.focus();
   await page.keyboard.press('Enter');
@@ -76,13 +90,19 @@ try{
   await inspect('over-review',true);
   await click('[aria-label="Dark mode"]');
   await inspect('night',true);
+  await page.evaluate(()=>scrollTo(0,720));
+  await find('.dock.away').waitFor();
   await find('[role=tab]').first().focus();
   await page.keyboard.press('ArrowRight');
   await find('table').first().waitFor();
+  const tableTop=(await find('table').first().boundingBox()).y;
+  assert.ok(tableTop>120&&tableTop<740,'Scorecard opens in view from deep in the feed');
   await inspect('batting');
   await page.keyboard.press('ArrowRight');
   await find('.graph').waitFor();
   await inspect('insights',true);
+  await desktop('Match centre');
+  await page.waitForFunction(()=>window.scrollY===0);
   await click('[role=tab]:first-child');
   await click('.catch');
   const frozen=await find('dialog').innerText();
@@ -96,10 +116,14 @@ try{
   assert.match(await find('.overstrip').innerText(),/Over 2/);
   await click('.latest-over');
   assert.match(await find('.overstrip').innerText(),/This over/);
-  for(const width of [1201,1080,920,851,820,581,390,320]){
+  for(const width of [1221,1201,1081,1080,920,851,820,581,390,320]){
     await page.setViewportSize({width,height:800});
     await inspect('width-'+width);
     if(width<=850){
+      const strip=await find('.match-views .wrap').boundingBox();
+      assert.ok(strip.x>=10&&strip.x+strip.width<=width-10,'Inset section strip');
+      assert.equal(await find('.match-views svg').count(),0);
+      assert.equal(await find('.match-views button').count(),4);
       for(const button of await find('.match-views button, .bottom button').all()){
         const box=await button.boundingBox();
         assert.ok(box.height>=44&&box.width>=44&&box.y>=0&&box.y+box.height<=800,await button.innerText());
@@ -121,6 +145,7 @@ try{
   await inspect('scrolled-phone');
   await section('Scorecard');
   await atTop('table thead');
+  assert.equal(await find('.match-views button[aria-current]').innerText(),'Scorecard');
   await inspect('small-scorecard',true);
   await page.evaluate(()=>scrollTo(0,500));
   await section('Insights');

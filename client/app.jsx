@@ -1,7 +1,7 @@
 import {setWicketAlerts} from './alerts.js';
 import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {CalendarDays,ChartNoAxesCombined,ChevronDown,Menu,NotepadText,RotateCcw,TableProperties,UsersRound,ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
+import {CalendarDays,ChevronDown,Menu,RotateCcw,ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
 import {Hero,Feed,Catchup,CompactScore,RecentOvers,matchViews} from './Match.jsx';
 import {Messages} from './Chat.jsx';
 import {Admin} from './Admin.jsx';
@@ -15,8 +15,8 @@ import './league.css';
 import {Account,Avatar,Password,useInbox} from './Account.jsx';
 import {useAccount} from './session.js';
 import './account.css';
+import './desktop.css';
 
-const sectionIcons={Commentary:NotepadText,Scorecard:TableProperties,Insights:ChartNoAxesCombined,Players:UsersRound};
 const picks=['0-5','6-10','11+'];
 const overKey=m=>m&&[m.round,m.innings,m.over].join('-');
 function Predict({s,user,open,live,history,setHistory}){
@@ -48,7 +48,7 @@ function Predict({s,user,open,live,history,setHistory}){
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <section className="card predict" id="predict" aria-label="Over prediction">
-    <div className="row"><h2>Predict the next over</h2>
+    <div className="row"><h2><Target className="desktop-target" size={19}/>Predict the next over</h2>
       <button className="points" title="Leaderboard" onClick={()=>open('leaders')}><Trophy size={15}/>{points} pts<span className="sr-only"> on the leaderboard</span></button>
     </div>
     {m?<><p className="question" id="prediction-question">How many runs will <b>{teamName[fixtures[s.id][m.innings-1]]}</b> score in <b>over {m.over}</b>?</p>
@@ -217,6 +217,17 @@ function Board({rows:all,user}){
     <div className="switch"><button aria-pressed={!week} onClick={()=>change(false)}>All time</button><button aria-pressed={week} onClick={()=>change(true)}>Last 7 days</button></div>
     {!rows?<p>{rows===false?'Standings unavailable.':'Loading standings…'}</p>:!rows.length?<p className="empty">No settled predictions yet. Make a pick to get on the board.</p>:rows.map(r=><div className="rank" key={r.userId}><strong>#{r.rank}</strong><div><b>{r.name}{r.userId===user?.id?' (you)':''}</b><small>{r.correct} exact · {r.played} played</small></div><b>{r.points} pts</b></div>)}</>;
 }
+function StandingsPreview({rows,open,user}){
+  return <section className="card standings-preview" aria-label="Leading fans">
+    <div className="row"><h2><Trophy size={18}/>Leaderboard</h2>
+      <button className="textbtn" onClick={()=>open('leaders')}>View all<ChevronRight size={15}/></button>
+    </div>
+    {rows.length?rows.slice(0,3).map(r=><div className="leader-line" key={r.userId}>
+      <strong>#{r.rank}</strong><span>{r.name}{user?.id===r.userId?' (you)':''}</span><b>{r.points} pts</b>
+    </div>):<p>Make a prediction to get on the board after the over ends.</p>}
+  </section>;
+}
+
 function App(){
   const {data,status,caught}=useLive();
   const schedule=useSchedule(status==='Live');
@@ -270,28 +281,43 @@ function App(){
       }
       const panel=document.getElementById(where==='match'?'live':where==='predict'?'predict':'talk');
       if(!panel)return;
-      if(where!=='match')panel.scrollIntoView({block:'nearest'});
+      if(where!=='match'){
+        const box=panel.getBoundingClientRect();
+        if(box.top<126||box.bottom>window.innerHeight-12)panel.scrollIntoView({block:'start'});
+      }
       if(where==='match')document.getElementById('match-content')?.focus({preventScroll:true});
-      else panel.querySelector('[aria-pressed=true],button')?.focus({preventScroll:true});
+      else{
+        const target=where==='predict'?'.choices button:enabled':'.composer input:enabled, .join:enabled';
+        (panel.querySelector(target)||panel.querySelector('button:enabled'))?.focus({preventScroll:true});
+      }
     });
   }
-  function switchTalk(where) {
-    setMode(where);
-    setPage(where);
+  function changeView(name){
+    setView(name);
+    setPage(name==='Commentary'?'match':'details');
+    // A sticky tab can be clicked many overs down the feed.
+    const panel=document.getElementById('match-details');
+    if(!panel)return;
+    const top=panel.getBoundingClientRect().top;
+    if(top<120||window.innerHeight-top<290)panel.scrollIntoView({block:'start'});
   }
   const live=status==='Live';
   const themeName=dark?'Light mode':'Dark mode';
   const themeButton=<button className="icon" title={themeName} aria-label={themeName} onClick={toggleTheme}>{dark?<Sun/>:<Moon/>}</button>;
   const alertsButton=matchId==='demo'&&<button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>;
-  const mobileNav=[['match','Match',Radio],['predict','Predict',Target],['ask','Ask',MessageCircleQuestion],['chat','Chat',MessagesSquare]];
+  const matchNav=[['match','Match',Radio],['predict','Predict',Target],['ask','Ask',MessageCircleQuestion],['chat','Chat',MessagesSquare]];
   return <>
     <a href="#match-content" className="skip">Skip to match</a>
     <header><div className="wrap header">
       <button className="brand" onClick={()=>visit('match')} translate="no"><img src="/icon.svg" width="43" height="38" alt=""/>Krikbuzz</button>
       <nav aria-label="Match navigation">
-        <button className={page==='chat'?'':'active'} onClick={()=>visit('match')}>Match centre</button>
-        <button onClick={()=>open('leaders')}>Leaderboard</button>
-        <button className={page==='chat'?'active':''} onClick={()=>visit('chat')} disabled={!data}>Fan chat</button>
+        {matchNav.map(([value,label,Icon])=>{
+          const selected=page===value||(value==='match'&&page==='details');
+          return <button key={value} aria-current={selected?'page':undefined} className={selected?'active':''}
+            onClick={()=>visit(value)} disabled={!data}><Icon aria-hidden="true" size={17}/>
+            {({match:'Match centre',chat:'Fan chat',ask:'Ask the match'})[value]||label}</button>;
+        })}
+        <button onClick={()=>open('leaders')} aria-haspopup="dialog"><Trophy size={17}/>Leaderboard</button>
       </nav>
       <div className="actions">
         <button className="mobile matches-link" aria-haspopup="dialog" onClick={()=>open('matches')} disabled={!data}>Matches<ChevronDown size={16}/></button>
@@ -307,11 +333,10 @@ function App(){
     <div data-page={page}>
       <MatchStrip schedule={schedule} s={data.match} open={open}/>
       <nav className="mobile match-views" aria-label="Match sections">
-        <div className="wrap">{matchViews.map(name=>{
-          const Icon=sectionIcons[name];
-          return <button key={name} aria-current={page==='details'&&name===view?'page':undefined}
-            onClick={()=>visit('details',name)}><Icon aria-hidden="true"/>{name}</button>;
-        })}</div>
+        <div className="wrap">{matchViews.map(name=>
+          <button key={name} aria-current={page==='details'&&name===view?'page':undefined}
+            onClick={()=>visit('details',name)}>{name}</button>
+        )}</div>
       </nav>
       <div className={'dock '+(away?'away':'')}>
         <CompactScore s={data.match} status={status} onMatch={()=>visit('match')}/>
@@ -324,16 +349,18 @@ function App(){
           <OnField s={data.match}/>
         </div>
         <div className="left">
-          <Feed lang={settings.language} setLang={language=>prefer({language})} favourite={settings.player} data={data} open={open} view={view} onView={name=>{setView(name);setPage(name==='Commentary'?'match':'details');}}/>
+          <Feed lang={settings.language} setLang={language=>prefer({language})} favourite={settings.player} data={data} open={open} view={view} onView={changeView}/>
         </div>
         <aside aria-label="Participate">
           <Predict key={epoch} s={data.match} user={user} history={history} setHistory={setHistory} open={open} live={live}/>
           {page==='predict'&&data.match.nextOver?.innings===data.match.innings&&<RecentOvers s={data.match}/>}
-          <Talk key={user?.id??"guest"} data={data} user={user} open={open} mode={mode} visible={page==='ask'||page==='chat'} setMode={switchTalk} live={live}/>
-          <button className="boardlink card" onClick={()=>open('leaders')}><Trophy size={18}/>Leaderboard<ChevronRight size={17}/></button>
+          <div className="fan-tools">
+            <Talk key={user?.id??"guest"} data={data} user={user} open={open} mode={mode} visible={page==='ask'||page==='chat'} setMode={visit} live={live}/>
+            <StandingsPreview rows={data.leaderboard} open={open} user={user}/>
+          </div>
         </aside>
       </main>
-      <nav className="bottom" aria-label="Match navigation">{mobileNav.map(([value,label,Icon])=>
+      <nav className="bottom" aria-label="Match navigation">{matchNav.map(([value,label,Icon])=>
         <button key={value} aria-current={page===value?'page':undefined} onClick={()=>visit(value)}><Icon/>{label}</button>)}
         <button onClick={()=>open('menu')} aria-haspopup="dialog" aria-expanded={modal==='menu'}><Menu/>Menu</button>
       </nav>
