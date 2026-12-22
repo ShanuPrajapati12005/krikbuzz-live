@@ -196,6 +196,8 @@ try{
   await over2.click();
   for(let i=0;i<36;i++)app.tick(1);
   for(const x of [6,4,'Wd','Wd','Nb',4,0,'W'])app.tick(x);
+  // The chase label appears on the first delivery. Wait for the full scripted burst.
+  await page.waitForFunction(seq=>Number(document.querySelector('.feed-title')?.dataset.seq)===seq,app.store.state().seq);
   await find('.rates').getByText(/Required/).waitFor();
   assert.match(await find('.equation').innerText(),/55 runs from 55 balls/);
   assert.match(await find('.rates').innerText(),/Required 6.00/);
