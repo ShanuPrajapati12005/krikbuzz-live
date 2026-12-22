@@ -5,7 +5,7 @@
 .strip-row a,.fixture{text-decoration:none;color:inherit}
 .strip-row a{gap:7px;border-bottom:2px solid transparent;min-height:48px}
 .strip-row a[aria-current=page]{border-color:var(--brand);color:var(--brand)}
-.strip-row .flag,.fan-poll .flag,.fixture .flag,.chance .flag,.switch .flag{width:23px;box-shadow:0 0 0 1px #818a852e}
+.strip-row .flag,.fan-poll .flag,.fixture .flag,.chance .flag,.switch .flag{width:23px;box-shadow:0 0 0 1px #65789a2e}
 .strip-row a>span{color:var(--muted);font-size:11px}
 .strip-row a small{font-size:12px;font-weight:550;padding-left:8px}
 .strip-row button{margin-left:auto;color:var(--brand);gap:4px;min-height:40px}
@@ -22,8 +22,8 @@
 summary{cursor:pointer;padding:10px 0;color:var(--brand);font-weight:600}
 .switch{margin:16px 0;padding:4px;background:var(--wash);border-radius:9px;gap:4px}
 .switch button{flex:1;min-height:39px;font-size:14px;color:var(--muted);border-radius:6px;padding:0 4px}
-.switch button[aria-pressed=true]{color:var(--brand);background:var(--surface);box-shadow:0 1px 3px #0f252618}
-.review-missed{pointer-events:auto;float:right;margin-left:12px;color:#88fada;text-decoration:underline}
+.switch button[aria-pressed=true]{color:var(--brand);background:var(--surface);box-shadow:0 1px 3px #0a1f4018}
+.review-missed{pointer-events:auto;float:right;margin-left:12px;color:#92dbff;text-decoration:underline}
 .review-missed:enabled:hover{color:white}
 .feed-title .language{border:1px solid var(--line);margin-left:6px;color:var(--brand);min-width:52px}
 .play [lang=hi]{font-family:'Nirmala UI',system-ui,sans-serif;font-size:15px}
@@ -46,8 +46,8 @@ summary{cursor:pointer;padding:10px 0;color:var(--brand);font-weight:600}
 .map-content select{cursor:pointer;display:block;width:100%;border:1px solid var(--border);border-radius:6px;background:var(--surface);font-size:14px;margin:6px 0 16px;padding:10px}
 .map-content label{font-size:13px;color:var(--muted)}
 .key{flex-wrap:wrap;gap:6px;font-size:12px}
-.key span{border-radius:50%;display:inline-grid;place-items:center;font-weight:700;background:#4ef1af;color:#111;height:23px;width:23px}
-.key span:nth-child(2){background:#c6afff}
+.key span{border-radius:50%;display:inline-grid;place-items:center;font-weight:700;background:#75d5ff;color:#111;height:23px;width:23px}
+.key span:nth-child(2){background:#c8baff}
 .key span:nth-child(3){background:#ff8390}
 .team-member,.form-row{width:100%;text-align:left;min-height:50px;gap:12px;border-top:1px solid var(--line)}
 .team-member small{width:16px}

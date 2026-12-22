@@ -4,7 +4,7 @@ import {fixtures,teams,teamName} from '../server/fixtures.js';
 import {api,base} from './live.js';
 import {Flag} from './Flag.jsx';
 
-const colors={0:'#d2deda',4:'#4ef1af',6:'#c6afff',W:'#ff697b',Wd:'#86c7ff',Nb:'#86c7ff'};
+const colors={0:'#d6e1f2',4:'#75d5ff',6:'#c8baff',W:'#ff697b',Wd:'#b7c8e5',Nb:'#b7c8e5'};
 const ink=x=>colors[x]||'#fff';
 const count=(n,unit)=>n+' '+unit+(n===1?'':'s');
 function Chance({s,balls,review}){
@@ -45,11 +45,11 @@ function Chance({s,balls,review}){
 }
 function Wheel({rows,focus}){
   return <svg viewBox="0 0 320 320" role="img" aria-label={'Wagon wheel showing '+rows.length+' simulated scoring shots'}>
-    <circle cx="160" cy="160" r="154" fill="#134b3c"/>
-    {[141,116,91,66,41].map((r,i)=><circle key={r} cx="160" cy="160" r={r} fill={i%2?'#13533f':'#185e48'}/>)}
-    <circle cx="160" cy="160" r="126" fill="none" stroke="#9ec9ad" strokeWidth="1.6"/>
-    <ellipse cx="160" cy="160" rx="48" ry="64" stroke="#8dcbb2" strokeDasharray="4 4" fill="none"/>
-    {[0,45,90,135].map(a=><path key={a} d="M160 34V286" transform={'rotate('+a+' 160 160)'} stroke="#c8f6dc" opacity=".18"/>)}
+    <circle cx="160" cy="160" r="154" fill="#102953"/>
+    {[141,116,91,66,41].map((r,i)=><circle key={r} cx="160" cy="160" r={r} fill={i%2?'#173765':'#1d4075'}/>)}
+    <circle cx="160" cy="160" r="126" fill="none" stroke="#a6c1ee" strokeWidth="1.6"/>
+    <ellipse cx="160" cy="160" rx="48" ry="64" stroke="#98c6fc" strokeDasharray="4 4" fill="none"/>
+    {[0,45,90,135].map(a=><path key={a} d="M160 34V286" transform={'rotate('+a+' 160 160)'} stroke="#d4e8ff" opacity=".18"/>)}
     <rect x="152" y="138" width="16" height="44" rx="1" fill="#d2b988"/>
     <path d="M150 144h20m-20 32h20" stroke="#fff"/>
     {rows.map(b=>{
@@ -58,7 +58,7 @@ function Wheel({rows,focus}){
       const active=b.seq===focus;
       return <g key={b.seq} opacity={active?1:.78}>
         <path d={'M160 160L'+x+' '+y} stroke={ink(b.outcome)} strokeWidth={active?3:1.7}/>
-        <circle cx={x} cy={y} r={active?5:3} fill={ink(b.outcome)} stroke="#052822"/>
+        <circle cx={x} cy={y} r={active?5:3} fill={ink(b.outcome)} stroke="#051b39"/>
       </g>;
     })}
     <circle cx="160" cy="160" r="4" fill="#fff"/>
@@ -66,7 +66,7 @@ function Wheel({rows,focus}){
 }
 function Pitch({rows,focus}){
   return <svg viewBox="0 0 320 320" role="img" aria-label={'Pitch map of '+rows.length+' simulated deliveries, measured from the batting stumps'}>
-    <rect x="12" y="5" width="296" height="310" rx="12" fill="#103c33"/>
+    <rect x="12" y="5" width="296" height="310" rx="12" fill="#112e54"/>
     <rect x="86" y="20" width="148" height="280" rx="2" fill="#937552"/>
     {['Yorker','Full','Good','Short'].map((label,i)=>{
       const limits=[0,2,4,7,11],y=limits[i]*24,h=(limits[i+1]-limits[i])*24;
@@ -78,7 +78,7 @@ function Pitch({rows,focus}){
     <path d="M134 20V283M186 20V283" stroke="#fff" strokeDasharray="3 4" opacity=".7"/>
     <path d="M76 255H244 M86 284H234 M102 255V298 M218 255V298" stroke="white" strokeWidth="2"/>
     {[154,160,166].map(x=><circle key={x} cx={x} cy="284" r="2.6" fill="#30241c"/>)}
-    {rows.map(b=><circle key={b.seq} cx={160+b.tracking.line*48} cy={284-b.tracking.length*24} r={b.seq===focus?6:4} fill={ink(b.outcome)} stroke="#132e29" strokeWidth={b.seq===focus?2:1}/>)}
+    {rows.map(b=><circle key={b.seq} cx={160+b.tracking.line*48} cy={284-b.tracking.length*24} r={b.seq===focus?6:4} fill={ink(b.outcome)} stroke="#102342" strokeWidth={b.seq===focus?2:1}/>)}
   </svg>;
 }
 export function Analysis({s,balls}){

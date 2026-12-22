@@ -130,6 +130,7 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | ChatGPT / Codex, 22 Dec | Added an individual demo fan sign-in for reviewers. | Verified session restoration, a locked prediction, sign-out and returning to the original fan through password login in Chrome. |
 | ChatGPT / Codex, 22 Dec | Fixed input focus, added the admin panel, Redis gateway, push subscriptions, provider probe and recap ranking. | Checked role denials, both themes, simulated disconnections, malformed highlight IDs, Redis 7 CI and five live provider responses. |
 | ChatGPT / Codex, 22 Dec | Built the second simulation, archive, per-match fan features, statistical estimate, simulated tracking, player form, Hindi feed and on-demand recap. | Tested migration, isolation, new browser flows and replay without poll data. Gemini sometimes timed out during the local socket test. Score updates continued independently. |
+| ChatGPT / Codex, 22 Dec | Restored the original stadium artwork and blue cricket-ball logo. Updated both themes, the over chart and ball markers. | Checked mobile and desktop layouts. Added a browser test for the stadium image with and without a network connection. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).

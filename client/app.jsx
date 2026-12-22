@@ -211,7 +211,7 @@ function App(){
   useEffect(()=>{
     const theme=dark?'dark':'light';
     document.documentElement.dataset.theme=theme;
-    document.querySelector('meta[name=theme-color]').content=dark?'#0f1515':'#f5f6f4';
+    document.querySelector('meta[name=theme-color]').content=dark?'#0c1322':'#f3f5f9';
     localStorage.setItem('theme',theme);
   },[dark]);
   const ready=!!data;
@@ -273,7 +273,7 @@ function App(){
   return <>
     <a href="#match-content" className="skip">Skip to match</a>
     <header><div className="wrap header">
-      <button className="brand" onClick={()=>data?open('matches'):visit('match')} translate="no"><img src="/icon.svg" width="36" height="36" alt=""/>Krikbuzz</button>
+      <button className="brand" onClick={()=>data?open('matches'):visit('match')} translate="no"><img src="/icon.svg" width="43" height="38" alt=""/>Krikbuzz</button>
       <nav aria-label="Match navigation">
         <button className="active" onClick={()=>visit('match')}>Match centre</button>
         <button onClick={()=>open('leaders')}>Leaderboard</button>

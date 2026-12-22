@@ -55,6 +55,16 @@ try{
   await page.goto('http://127.0.0.1:'+app.server.address().port+'/');
   await ready();
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;await document.fonts.ready;});
+  const checkStadium=async()=>{
+    const background=await find('.hero-main').evaluate(el=>getComputedStyle(el).backgroundImage);
+    assert.ok(background.includes('/stadium.webp'));
+    await page.evaluate(async()=>{
+      const image=new Image();
+      image.src='/stadium.webp';
+      await image.decode();
+    });
+  };
+  await checkStadium();
   await inspect('day',true);
   const over2=page.getByRole('button',{name:/^Over 2,/});
   await over2.focus();
@@ -163,6 +173,7 @@ try{
   await context.setOffline(true);
   await page.reload();
   await find('.offline').waitFor();
+  await checkStadium();
   await inspect('offline');
   app.tick(1);app.tick(2);
   await context.setOffline(false);
