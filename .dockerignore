@@ -9,7 +9,6 @@
 !public/**
 !scripts/
 !scripts/build.js
-!scripts/stadium.js
 !scripts/probe.js
 !test/
 !test/**

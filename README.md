@@ -56,11 +56,17 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 | Area | Current evidence |
 | --- | --- |
 | Auth, roles, scoring, chat, predictions, leaderboard, replay | Local server routes implemented. Integration tests exercise the actual HTTP and WS handlers using local IPC. |
-| Realtime | Fresh-install run with 50 simultaneous sockets and 250 timed deliveries reached p95 26 ms and max 28 ms on Windows IPC. An independent test recovered 208 deliveries across a round change. Public internet latency remains unmeasured. |
+| Realtime | Fresh-install run with 50 simultaneous sockets and 250 timed deliveries reached p95 26 ms and max 28 ms on Windows IPC. An independent test recovered 208 deliveries across a round change. The localhost TCP probe measured p95 26 ms and max 29 ms on 250 deliveries across 50 sockets. Public internet latency remains unmeasured. |
 | AI | Provider integration with schema-constrained choices, scorecard fallback and mock tests. Live Gemini calls and quota need verification. |
-| UI | The match centre includes a live player strip, comparison graph, match recap and pick history. React rendering tests cover both innings. Browser QA pending. |
+| UI | The match centre includes a live player strip, comparison graph, match recap and pick history. React rendering tests cover both innings. Chrome checks cover mobile navigation, keyboard focus, prediction scoring, Q&A, chat and offline replay. |
 | Extras | Innings highlights, voice input where supported, cached last score and browser notifications while connected. Closed-tab push and Redis scale-out remain open. |
 | Deployment | Container build recipe included. Public preview, container run and incognito checks pending. |
+
+## Following a match
+
+- On phones, switch between **Match**, **Predict**, **Ask** and **Chat**. The smaller score at the top returns you to the full match. Tap the trophy for standings.
+- While reading older commentary, use the new deliveries button to jump back to the latest ball. **Catch up** holds the last 12 deliveries of the current innings still while the match continues.
+- The moon button switches to dark mode. The bell requests wicket notifications. The scoreboard uses a generated stadium image. All players and match events are simulated.
 
 ## Run in a container
 
@@ -72,6 +78,8 @@ docker run --rm -p 127.0.0.1:3100:3000 -v krikbuzz-data:/data krikbuzz-live
 ```
 
 ## Verify
+
+With Google Chrome installed, `npm run test:ui` builds the client and launches a temporary local match in a fresh browser context. Use `BROWSER_CHANNEL=msedge` for an installed Edge browser. The test uses in-memory SQLite and scripted deliveries. It checks for horizontal page overflow at nine widths from 320 to 1366 CSS pixels, tests both innings, verifies a scored prediction and checks an offline reload followed by a two-delivery replay. It runs automated axe checks on selected views. Manual screen reader and physical mobile tests remain useful.
 
 Run `npm test` for scoring, auth and replay tests. Use a second terminal while the app runs to test the network endpoint.
 
@@ -85,7 +93,9 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 
 | Tool | Use | Checks and limitations |
 | --- | --- | --- |
-| ChatGPT / Codex | Brief review, API design, first implementation, test cases, UI draft and documentation | Reviewed the round rules and translated the rubric into tests. Local socket test exposed the Windows pending-connection limit. Staggered connection setup, then timed the full group. Full browser and provider checks still pending. |
+| ChatGPT / Codex | Brief review, API design, first implementation, test cases, UI draft and documentation | Reviewed the round rules and translated the rubric into tests. Local socket test exposed the Windows pending-connection limit. Staggered connection setup, then timed the full group. Real provider checks pending. |
+| ChatGPT / Codex, 22 Dec | Mobile navigation, score hierarchy, light and dark themes, Base UI tabs and browser tests. Consulted Taste Skill and Vercel web interface guidance. | Inspected Chrome screenshots. Fixed focus restoration and accessible names flagged during browser checks. |
+| OpenAI image generation | Created the fictional stadium backdrop in `public/stadium.webp`. | Converted to WebP and checked that the asset is available offline. |
 | Gemini adapter | Commentary lead selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).
