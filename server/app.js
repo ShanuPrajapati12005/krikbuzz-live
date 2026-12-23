@@ -1,4 +1,4 @@
-import {pages} from './pages.js';
+import {publicOrigin,registerSite} from './site.js';
 import {fixtures} from './fixtures.js';
 import {validateSubscription} from './push.js';
 import express from 'express';
@@ -32,7 +32,8 @@ function credentials(body) {
   return {email,password:body.password};
 }
 
-export async function createApp({path=':memory:', interval=2700, seed=true, ai=makeAI(), admin, proxy=false,publisher,notifications,aiWhileWatching=false}={}) {
+export async function createApp({path=':memory:', interval=2700, seed=true, ai=makeAI(), admin, proxy=false,publisher,notifications,aiWhileWatching=false,publicUrl}={}) {
+  const origin=publicOrigin(publicUrl);
   const store = openStore(path);
   if (admin) {
     const creds=credentials(admin);
@@ -309,8 +310,8 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
     });
   }
   for(const id of ids)registerRoutes(store.forMatch(id));
-  app.use(express.static('dist',{maxAge:0}));
-  app.get(Object.keys(pages),(req,res)=>res.sendFile('index.html',{root:'dist'}));
+  registerSite(app,origin);
+  app.use(express.static('dist',{maxAge:0,index:false}));
   app.use((req,res)=>res.status(404).json({error:'Not found.'}));
   app.use((err,req,res,next)=>{
     if(res.headersSent) return next(err);

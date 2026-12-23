@@ -8,7 +8,7 @@ import {mkdir} from 'node:fs/promises';
 import {createApp} from '../server/app.js';
 
 const admin={email:'desk@example.test',password:randomUUID()};
-const app=await createApp({interval:0,admin});
+const app=await createApp({interval:0,admin,publicUrl:'https://cricket.example'});
 app.server.listen(0,'127.0.0.1');
 await once(app.server,'listening');
 let browser;
@@ -74,6 +74,9 @@ try{
   assert.equal(await find('.predict').isVisible(),false);
   await desktop('Predict');
   await route('/predict');
+  assert.match(await page.title(),/India vs Australia T10 Predict/);
+  assert.equal(await find('link[rel=canonical]').getAttribute('href'),'https://cricket.example/predict');
+  assert.match(await find('meta[name=description]').getAttribute('content'),/next over/);
   assert.equal(await find('.hero').isVisible(),false);
   await page.waitForFunction(()=>document.activeElement?.closest('.choices')!==null);
   await inspect('predict-desktop',true);
@@ -91,6 +94,7 @@ try{
   await inspect('leaders-desktop',true);
   await page.goBack();
   await route('/ask');
+  assert.equal(await find('meta[property="og:url"]').getAttribute('content'),'https://cricket.example/ask');
   await find('[name=question]').waitFor();
   await page.goForward();
   await route('/leaderboard');

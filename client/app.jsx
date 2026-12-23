@@ -2,7 +2,7 @@ import {setWicketAlerts} from './alerts.js';
 import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {CalendarDays,ChevronDown,Menu,RotateCcw,ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
-import {pages,matchViews} from '../server/pages.js';
+import {pages,matchViews,pageInfo} from '../server/pages.js';
 import {Hero,Feed,Catchup,CompactScore,RecentOvers} from './Match.jsx';
 import {Messages} from './Chat.jsx';
 import {Admin} from './Admin.jsx';
@@ -240,6 +240,7 @@ function App(){
   const [modal,open]=useState(''),[alerts,setAlerts]=useState(['on','push'].includes(localStorage.getItem('alerts'))),[notice,tell]=useState('');
   const close=()=>open('');
   const [path,setPath]=useState(readPage),[away,setAway]=useState(false);
+  const info=pageInfo(path,matchId);
   const details=matchViews.includes(pages[path]);
   const page=details?'details':path.slice(1)||'match';
   const view=details?pages[path]:'Commentary';
@@ -252,7 +253,15 @@ function App(){
     return ()=>{window.removeEventListener('popstate',restore);window.history.scrollRestoration=prior;};
   },[]);
   useLayoutEffect(()=>{
-    document.title=pages[path]+' · '+fixtures[matchId].join(' vs ')+' · Krikbuzz Live';
+    document.title=info.title;
+    document.querySelector('meta[name="description"]').content=info.description;
+    document.querySelector('meta[property="og:title"]').content=info.title;
+    document.querySelector('meta[property="og:description"]').content=info.description;
+    const canonical=document.querySelector('link[rel="canonical"]');
+    if(canonical){
+      canonical.href=new URL(info.url,canonical.href).href;
+      document.querySelector('meta[property="og:url"]').content=canonical.href;
+    }
     // Scroll after the old scoreboard has left the layout. A focused tab can
     // otherwise pull the browser back to its previous position during a switch.
     window.scrollTo(0,0);
@@ -346,7 +355,11 @@ function App(){
           {!!inbox.unread&&user?.role==='fan'&&<i className="unread-dot" aria-hidden="true"/>}</button>
       </div>
     </div></header>
-    {!data?<main className="wrap loading" id="match-content" tabIndex={-1} role="status"><Radio/>{status==='Connecting'?'Connecting to the match…':status==='Offline'?'You’re offline. The score will load when you reconnect.':'Trying to reconnect to the match…'}</main>:
+    {!data?<main className="wrap opening" id="match-content" tabIndex={-1}>
+      <strong>{info.section} · Simulated T10</strong>
+      <h1>{info.teams}</h1>
+      <p role="status">{status==='Connecting'?'Connecting to the match…':status==='Offline'?'You’re offline. The score will load when you reconnect.':'Trying to reconnect to the match…'}</p>
+    </main>:
     <div data-page={page}>
       <MatchStrip schedule={schedule} s={data.match} open={open}/>
       <nav className="mobile match-views" aria-label="Match sections">

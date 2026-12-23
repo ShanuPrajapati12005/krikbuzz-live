@@ -22,6 +22,7 @@ Run `npm run setup:local` after `npm ci` to create an ignored `.env` with a rand
 | Variable | Purpose |
 | --- | --- |
 | HOST and PORT | Defaults to 127.0.0.1 and 3000. For a container bind 0.0.0.0. |
+| PUBLIC_URL | Set the deployed HTTPS origin, without a path, to enable canonical links, the Open Graph stadium image and the sitemap at `/sitemap.xml`. Leave empty for local development. |
 | DB_PATH | Defaults to data/krikbuzz.sqlite. Use a mounted volume in production. |
 | TRUST_PROXY | Leave at 0 unless there is exactly one trusted proxy. |
 | GEMINI_API_KEY and GEMINI_MODEL | Enable the Gemini adapter on the server. Default model is gemini-3.5-flash-lite. Budget for one request per live delivery (about 32,000 per day per continuously covered fixture) plus moderation, questions and summaries. |
@@ -153,6 +154,7 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | ChatGPT / Codex, 22 Dec | Added account settings, session management, recovery, independent personal standings, in-app updates, chat reports and extra scorecard questions. | Added isolated tests for rank 101, recovery reuse, demo conversion, match-scoped moderation, Q&A boundaries and account changes across tabs. |
 | ChatGPT / Codex, 22 Dec | Replaced the second phone navigation bar with a rounded text strip and arranged the desktop match centre around the score and participation tools. | Added browser coverage for the four phone shortcuts, desktop navigation, keyboard focus and switching views deep in the feed. |
 | ChatGPT / Codex, 23 Dec | Moved the phone shortcuts above the bottom menu and split the desktop experience into a full-width match centre and dedicated pages. | Added checks for desktop page isolation, browser history, direct links, offline scorecard refresh and contextual phone shortcuts. |
+| ChatGPT / Codex, 23 Dec | Added fixture-specific page previews, a first screen before React loads and precompressed JS and CSS. | Tested metadata for both matches, canonical links after navigation and equivalent compressed and uncompressed responses. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).

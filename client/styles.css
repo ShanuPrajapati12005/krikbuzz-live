@@ -298,6 +298,13 @@ th:first-child,td:first-child{text-align:left;font-weight:600}
 .offline{background:var(--tint);color:var(--brand)}
 .loading,.empty{padding:42px var(--inset);text-align:center}
 .loading{display:flex;align-items:center;gap:12px;justify-content:center}
+.opening{
+  margin-top:16px;padding:clamp(20px,4vw,52px);color:white;border-radius:var(--radius);
+  background:linear-gradient(90deg,#051933fa,#061c39ab),#081c40 url('/stadium.webp') center / cover;
+}
+.opening strong{color:#9bd9ff;font-size:14px}
+.opening h1{font-size:clamp(23px,4vw,44px);line-height:1.15;letter-spacing:-.03em;margin:10px 0}
+.opening p{max-width:54ch;line-height:1.55}
 dialog{width:min(450px,94vw);border:0;padding:0;border-radius:20px;color:inherit;background:var(--surface);overscroll-behavior:contain}
 dialog::backdrop{background:#07152c99;backdrop-filter:blur(4px)}
 body:has(dialog[open]){overflow:hidden}
