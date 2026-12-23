@@ -1,6 +1,142 @@
 # Krikbuzz Live
 
-A mobile match centre with two always-running simulated T10s, India vs Australia and England vs South Africa. Each match has an independent, permanent sequence of deliveries. Predict the next over, watch the leaderboard, chat with fans and ask questions about the scorecard.
+A mobile-first live cricket match centre with two always-running simulated T10 series: **India vs Australia** (`demo`, default at `/`) and **England vs South Africa** (`rivals`, at `/?match=rivals`). Every delivery has a permanent, strictly increasing sequence stored in SQLite WAL, broadcast in real time over WebSockets, enriched asynchronously by Gemini, and backed by over predictions, leaderboards, fan chat and scorecard-grounded Q&A.
+
+> **Transparency:** All teams, players, match events, win estimates and tracking coordinates are **simulated**. No real-world cricket feed or pre-recorded UI loop is used.
+> **Live URL:** Deployment in progress on Render (free tier + `cron-job.org` keep-alive). *Note: Render Free has no persistent disk, so container restarts reset SQLite data.*
+
+## How it works (Architecture & Workflows)
+
+### 1. System architecture
+
+One Node 24.14+ process serves the React PWA, REST API, match-scoped WebSocket hub, continuous T10 simulator (~2.7 s per ball), SQLite WAL persistence, optional Gemini AI adapter, and Web Push alerts on a single origin.
+
+```mermaid
+flowchart TD
+  Client["Mobile / Desktop Browser (React PWA + SW)"]
+  Sim["T10 Simulator (~2.7s tick)"]
+  API["Express 5 REST API (Auth, Picks, Chat, Ask, Admin)"]
+  Game["Scoring Engine (server/game.js)"]
+  DB[("SQLite WAL (deliveries, picks, chat, users, summaries)")]
+  Hub["Primary WebSocket Hub (/ws)"]
+  AI["Gemini 3.5 Flash-Lite Adapter (Enum Schema)"]
+  Push["Web Push Worker (VAPID, demo wickets)"]
+  Redis["Optional Redis Pub/Sub (G1)"]
+  GW["Optional Read-Only WS Gateway (server/gateway.js)"]
+
+  Sim --> Game
+  API -->|"Admin simulate"| Game
+  Game -->|"BEGIN IMMEDIATE tx"| DB
+  DB --> Hub
+  Hub -->|"ball / chat / commentary / summary"| Client
+  Client -->|"HTTPS + Bearer token"| API
+  API --> DB
+  Client <-->|"WSS /ws?matchId=...&since=..."| Hub
+  DB -.->|"Ordered replay"| Hub
+  Game -.->|"Async commentary & recap"| AI
+  API -->|"Grounded Q&A & moderation"| AI
+  AI -->|"Validated choice only"| DB
+  AI -->|"commentary / summary frame"| Hub
+  Game -.->|"setImmediate on wicket"| Push
+  Hub -.-> Redis
+  Redis -.-> GW
+  DB -.->|"Read-only WAL replay"| GW
+  GW -.->|"WSS fans"| Client
+```
+
+- **Single source of truth:** Every score update, delivery log row, over settlement and innings summary commits in one SQLite transaction before any WebSocket frame is sent.
+- **No AI blocking live play:** Clients get the factual scorecard line immediately; Gemini commentary and innings recaps arrive asynchronously as separate `commentary` / `summary` frames.
+- **Optional horizontal WS extension (G1):** The primary publishes events to Redis Pub/Sub so a read-only gateway can serve extra WebSocket clients from the same local WAL disk (verified in CI with 25 sockets per hub).
+
+### 2. Live delivery & reconnect replay workflow
+
+When a fan drops off the network and returns, they recover **every missed delivery strictly in order** with no gaps, no duplicates and no cross-match leakage.
+
+```mermaid
+sequenceDiagram
+  participant S as "Simulator / Engine"
+  participant DB as "SQLite WAL"
+  participant H as "WebSocket Hub"
+  participant C as "Fan Browser (client/replay.js)"
+
+  S->>DB: Commit ball #141 (tx)
+  DB-->>H: Broadcast ball #141
+  H-->>C: {"type":"ball","seq":141,...}
+  Note over C: Browser saves cursor seq=141
+  Note over C: Network drops (balls #142, #143, #144 occur)
+  C->>H: Reconnect /ws?matchId=demo&since=141&view=scorecard
+  Note over H: Socket enters replaying=true (skips live broadcasts)
+  H->>DB: Read batch seq > 141 (limit 100)
+  DB-->>H: Balls #142, #143, #144
+  H-->>C: Stream #142, #143, #144 in ascending seq
+  H->>DB: Check empty tail + snapshot (same read tx)
+  Note over H: Send optional sync frame & flip replaying=false (no await)
+  H-->>C: {"type":"sync", match, chat, leaderboard, recap}
+  S->>DB: Commit ball #145
+  H-->>C: Live {"type":"ball","seq":145,...}
+```
+
+- **Zero race window:** Checking for an empty replay tail and flipping `replaying = false` happen in one synchronous event-loop turn — a new ball cannot slip between replay and live mode.
+- **Client safety:** Duplicates are ignored and any sequence gap triggers a fresh replay reconnect. Standard `/ws` clients receive the exact original protocol without needing `view=scorecard`.
+
+### 3. Fan & admin workflow
+
+```mermaid
+flowchart LR
+  Open["Open / or /?match=rivals"] --> Guest["Guest Access: Live score, Scorecard, Insights, Players, Q&A, Leaderboard"]
+  Guest --> Auth{"Sign in"}
+  Auth --> Demo["Try as a demo fan (unique fan account)"]
+  Auth --> Return["Signup / Login (scrypt + opaque Bearer token)"]
+  Auth --> Admin["Admin Account (server-assigned role)"]
+
+  Demo --> FanActions
+  Return --> FanActions
+  FanActions["Fan Actions"] --> Predict["Predict upcoming over (0-5 / 6-10 / 11+)"]
+  Predict --> Lock["Locks on 1st ball (even Wd/Nb)"]
+  Lock --> Settle["Over ends: 10 exact / 3 adjacent / 0 other"]
+  Settle --> Board["Live Leaderboard update"]
+
+  FanActions --> Chat["Fan Chat (per match)"]
+  Chat --> Rate{"5 msgs / 10s?"}
+  Rate -->|"6th"| R429["HTTP 429"]
+  Rate -->|"Within limit"| Mod{"Local + AI Moderation"}
+  Mod -->|"Abuse"| R422["HTTP 422"]
+  Mod -->|"Provider down"| R503["HTTP 503 (fail-closed)"]
+  Mod -->|"Clean"| Broadcast["Save & broadcast to match"]
+
+  Admin --> Panel["Admin Panel: watching count, AI status, votes, reports"]
+  Admin --> SimBtn["POST /simulate (Fan gets 403)"]
+  Admin --> ModBtn["Dismiss / Remove / Block chat"]
+```
+
+### 4. Grounded AI & guardrail flow
+
+The model **never owns or invents a number**. All stats are computed deterministically by the server from stored deliveries.
+
+```mermaid
+flowchart TD
+  Q["Fan question or ball event"] --> Local["Server intent check & deterministic facts (getFacts)"]
+  Local -->|"Unsupported / unknown player / prompt injection"| Refuse["Immediate refusal (supported: false)"]
+  Local -->|"Supported intent or ball candidates"| Schema["Gemini JSON Schema (closed enum / candidate IDs)"]
+  Schema --> Validate{"Matches allowed enum / distinct IDs?"}
+  Validate -->|"Yes"| Attach["Attach server-computed facts & mark source: gemini"]
+  Validate -->|"No / Timeout / 429"| Fallback["Commentary/Ask: scorecard fallback | Chat: fail-closed 503"]
+```
+
+## Hackathon requirements map (M1–M7, G1–G2, Bonuses)
+
+| ID | Requirement | Status & Evidence |
+| --- | --- | --- |
+| **M1** | Auth & roles | Salted `scrypt`, hashed opaque Bearer tokens, server-enforced `fan`/`admin` roles (fan `simulate` returns `403`). |
+| **M2** | Live feed & data model | Continuous `demo` T10 (~2.7 s) + separate `rivals` series, SQLite WAL, legal-ball overs, wides/no-balls/wickets/innings rollover without resetting `seq`. |
+| **M3** | Realtime & replay | Match-scoped `/ws`, ordered replay before live. Localhost standalone 50-client probe: `250/250`, `p95 26 ms`, `max 27 ms`, 3 missed replayed. *Public URL latency pending deploy.* |
+| **M4** | Predictions & leaderboard | One pick per fan per upcoming over (`0-5`, `6-10`, `11+`), locks on first ball (even extra), `10/3/0` scoring, live all-time & 7-day standings. |
+| **M5** | Fan chat & moderation | Per-match real-time chat, rolling `5/10s` (`429`), English/Hindi/Hinglish abuse check (`422`), fail-closed `503` on provider outage, report/block tools. |
+| **M6** | Grounded AI | Async per-ball commentary, grounded Q&A refusing unknown/adversarial queries. Local live Gemini 3.5 Flash-Lite probe passed `5/5` HTTP 200 (commentary, Q&A, moderation, 3 highlights). *Deployed check pending.* |
+| **M7** | Product quality | Mobile-first responsive UI (320–1366 px), keyboard nav, visible focus, light/dark themes, dedicated routes, Brotli bundles, axe WCAG checks (`0` violations in automated suite). |
+| **G1** | Redis Pub/Sub (2 hubs) | CI-verified (`npm run test:redis`) with 25 sockets per hub sharing one local WAL file. *Not a multi-host production deployment.* |
+| **G2** | AI innings summary | Up to 3 distinct verified delivery IDs ranked per innings (short chases honestly return fewer). |
+| **Bonus** | Push, PWA offline, Voice | Offline scorecard & SW tested in Chrome. Web Push & mic voice implemented; *physical-device tests on HTTPS deploy pending.* |
 
 ## Run locally
 
@@ -157,5 +293,6 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | ChatGPT / Codex, 23 Dec | Added fixture-specific page previews, a first screen before React loads and precompressed JS and CSS. | Tested metadata for both matches, canonical links after navigation and equivalent compressed and uncompressed responses. |
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 | Antigravity (Gemini Helium), 23 Dec | Baseline audit, standalone 50-client and restart persistence verification, Q&A intent fix for team boundary and team run questions across both fixtures | Reproduced `rivals` team boundary miss and fixed `server/intelligence.js` with regression tests in `test/grounding.test.js`. Verified 48/48 tests, Chrome UI suite and standalone localhost probe (`p95 26 ms`, `max 27 ms`). Live public deployment, Gemini provider run and physical-device checks still pending. |
+| Antigravity (Gemini Helium), 23 Dec | Live Gemini IPv4-first verification, local startup, and README architecture/workflow Mermaid diagrams | Diagnosed local IPv6 connect timeout (`UND_ERR_CONNECT_TIMEOUT`) and verified 5/5 HTTP 200 Gemini 3.5 Flash-Lite checks with `--dns-result-order=ipv4first`. Added system architecture, replay sequence, user/admin workflow, AI grounding diagrams and M1–M7/G1–G2/Bonus matrix to `README.md`. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).
