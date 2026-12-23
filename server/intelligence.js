@@ -158,7 +158,7 @@ function localIntent(q,s) {
     return previous?'firstLeader':'topScorer';
   }
   if (/required|rrr|target|need|chase|remaining|balls left|kitne (run|ball).*chahiye/.test(t)) return 'target';
-  if (/^(what('s| is) (the )?|tell me (the )?|show (me )?(the )?|kya hai )?((live|match|current|team|abhi ka|india|ind|england|eng|south africa|sa|australia|aus|first innings|1st innings|second innings|2nd innings)('s)? )?(score(board|card)?|overs?|runs?)( kya hai| kitna hai| so far| right now| now)?[?.! ]*$|^how many (runs|overs)( so far)?[? ]*$|^(india|england|south africa|australia|abhi) ka score|^kitne (run|runs) (bane|hue)/.test(t)) return previous?'firstScore':'score';
+  if (/^(what('s| is) (the )?|tell me (the )?|show (me )?(the )?|kya hai )?((live|match|current|team|abhi ka|india|ind|england|eng|south africa|sa|australia|aus|first innings|1st innings|second innings|2nd innings)('s)? )?(score(board|card)?|overs?|runs?)( kya hai| kitna hai| so far| right now| now)?[?.! ]*$|^how many (runs|overs)( so far)?[? ]*$|^how many runs (?:did|has) (?:india|ind|australia|aus|england|eng|south africa|sa|the team) scored?(?: so far)?[?.! ]*$|^(india|england|south africa|australia|abhi) ka score|^kitne (run|runs) (bane|hue)/.test(t)) return previous?'firstScore':'score';
   if (/partnership|jodi/.test(t)) return previous?'unknown':'partnership';
   const named=players.filter(b=>new RegExp('\\b'+b.name.toLowerCase().split(' ').join('\\s+')+'\\b').test(t)
     || new RegExp('\\b'+b.name.split(' ')[1].toLowerCase()+'\\b').test(t));
@@ -168,8 +168,8 @@ function localIntent(q,s) {
   }
   if(previous) return 'unknown';
   // Avoid turning an unrecognised player request into a team total.
-  if (/\b(?:by|did|does|has)\s+[a-z]+\s+[a-z]+\s+(?:score|hit|make|take)|\b(?:did|does|has)\s+\w+\s+(?:score|hit|make|take)|\b\w+'s\s+(?:score|runs|fours|sixes)\b/.test(t))return 'unknown';
-  if (/\b(?:by|for|did|has|does)\s+(?!india\b|australia\b|ind\b|aus\b|the team\b)\w+/.test(t)&&/fours|sixes|boundar|runs?\b|wickets?/.test(t))return 'unknown';
+  if (/\b(?:by|did|does|has)\s+(?!south\s+africa\b)[a-z]+\s+[a-z]+\s+(?:score|hit|make|take)|\b(?:did|does|has)\s+(?!india\b|australia\b|ind\b|aus\b|england\b|eng\b|sa\b)\w+\s+(?:score|hit|make|take)|\b\w+'s\s+(?:score|runs|fours|sixes)\b/.test(t))return 'unknown';
+  if (/\b(?:by|for|did|has|does)\s+(?!india\b|australia\b|ind\b|aus\b|england\b|eng\b|south\s+africa\b|sa\b|the team\b)\w+/.test(t)&&/fours|sixes|boundar|runs?\b|wickets?/.test(t))return 'unknown';
   if (/last (ball|delivery)|latest ball|just happened/.test(t)) return 'lastBall';
   if (/last over|previous over|pichh?le over/.test(t)) return 'lastOver';
   if (/this over|current over|is over mein/.test(t)) return 'thisOver';

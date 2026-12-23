@@ -114,3 +114,24 @@ test('quick questions stay scoped to deliveries, innings and recorded estimates'
   assert.match((await chase('Compare both teams')).answer,/IND finished on 4\/10.*AUS 2\/0/);
   assert.equal((await chase('Who changed the match?')).supported,false);
 });
+
+test('team boundary questions work for both fixtures without leaking unknown players or unplayed innings',async t=>{
+  const first=openStore(':memory:').forMatch('rivals');
+  t.after(()=>first.close());
+  first.deliver(4);first.deliver(6);
+  const ask1=q=>makeAI().ask(q,first.state(),first.inningsBalls(1,1));
+  assert.match((await ask1('How many boundaries did England hit?')).answer,/1 fours and 1 sixes/);
+  assert.match((await ask1('How many runs did England score?')).answer,/ENG 10\/0/);
+  assert.equal((await ask1('How many boundaries did South Africa hit?')).supported,false);
+  assert.equal((await ask1('How many runs did South Africa score?')).supported,false);
+  assert.equal((await ask1('How many boundaries did Virat hit?')).supported,false);
+  assert.equal((await ask1('How many runs did Virat score?')).supported,false);
+  for(let i=0;i<10;i++)first.deliver('W');
+  first.deliver(4);
+  const ask2=q=>makeAI().ask(q,first.state(),first.inningsBalls(1,2));
+  assert.match((await ask2('How many boundaries did South Africa hit?')).answer,/1 fours and 0 sixes/);
+  assert.match((await ask2('How many runs did South Africa score?')).answer,/SA 4\/0/);
+  assert.match((await ask2('How many runs did England score?')).answer,/England finished on 10\/10/);
+  assert.equal((await ask2('How many boundaries did England hit?')).supported,false);
+  assert.equal((await ask2('How many sixes did Joe Root hit?')).supported,false);
+});
