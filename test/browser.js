@@ -151,6 +151,7 @@ try{
       const strip=await find('.match-views .wrap').boundingBox();
       assert.ok(strip.x>=10&&strip.x+strip.width<=width-10,'Inset section strip');
       const bar=await find('.bottom').boundingBox();
+      assert.ok(strip.height<=40&&bar.height>=70,'Keep shortcuts slimmer than the main bar');
       const gap=bar.y-(strip.y+strip.height);
       assert.ok(gap>=0&&gap<=12,'Match shortcuts float just above the bottom bar');
       assert.equal(await find('.match-views svg').count(),0);
