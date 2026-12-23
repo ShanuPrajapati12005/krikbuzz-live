@@ -1,19 +1,59 @@
-# 🏏 Krikbuzz Live
+<div align="center">
 
-**AccioJob India AI Open Hackathon · Round 2 · Full Stack Developer**  
-A mobile-first, always-running live cricket match centre with **real-time WebSocket delivery**, **ordered disconnect replay**, **over predictions & leaderboards**, **AI-moderated fan chat**, and **scorecard-grounded Gemini AI commentary & Q&A**.
+<img src="public/icon.svg" width="84" height="74" alt="Krikbuzz Live logo" />
 
-> ### 🚀 Live Demo
->
-> | Link | What to Try |
-> | --- | --- |
-> | 🌐 **[Open Krikbuzz Live (`demo`)](https://krikbuzz-live-qb78.onrender.com)** | **India vs Australia** · Always-running simulated T10 |
-> | 🏟️ **[Open Second Series (`rivals`)](https://krikbuzz-live-qb78.onrender.com/?match=rivals)** | **England vs South Africa** · Separate sequence, chat & board |
-> | 💓 **[Health Check (`/api/health`)](https://krikbuzz-live-qb78.onrender.com/api/health)** | Returns `{"status":"ok"}` (monitored via `cron-job.org`) |
->
-> **Guest access** works immediately with no login. Use **Sign in → Try as a demo fan** to predict overs, chat and track points.  
-> **Transparency:** All teams, players, events, win estimates and tracking coordinates are **simulated** (no real-world cricket feed or pre-recorded loop).  
-> *Hosting note:* Running on Render Free (`cron-job.org` keep-alive). Because Render Free has no persistent disk, container restarts/redeploys reset SQLite data.
+<h1>Krikbuzz Live</h1>
+
+<p><strong>AccioJob India AI Open Hackathon · Round 2 · Full Stack Developer</strong></p>
+<p>A mobile-first, always-running simulated T10 cricket match centre with <strong>real-time WebSocket delivery</strong>, <strong>ordered disconnect replay</strong>, <strong>over predictions &amp; leaderboards</strong>, <strong>AI-moderated fan chat</strong>, and <strong>scorecard-grounded Gemini AI commentary &amp; Q&amp;A</strong>.</p>
+
+<p>
+  <a href="https://krikbuzz-live-qb78.onrender.com"><strong>🌐 Open Live Demo (<code>demo</code>)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://krikbuzz-live-qb78.onrender.com/?match=rivals"><strong>🏟️ Second Series (<code>rivals</code>)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://krikbuzz-live-qb78.onrender.com/api/health"><strong>💓 Health Check</strong></a>
+  &nbsp;·&nbsp;
+  <a href="ARCHITECTURE.md"><strong>📐 Architecture</strong></a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Node.js-24.14+-0a2148?style=flat-square&logo=node.js&logoColor=white" alt="Node.js 24.14+" />
+  <img src="https://img.shields.io/badge/React-19-1d4ed8?style=flat-square&logo=react&logoColor=white" alt="React 19" />
+  <img src="https://img.shields.io/badge/SQLite-WAL-0a2148?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
+  <img src="https://img.shields.io/badge/WebSocket-WSS%20Live-0284c7?style=flat-square" alt="WSS Live" />
+  <img src="https://img.shields.io/badge/Gemini-3.5%20Flash--Lite-2563eb?style=flat-square&logo=google&logoColor=white" alt="Gemini 3.5 Flash-Lite" />
+  <img src="https://img.shields.io/badge/50%20Clients-p95%20217%20ms-0f766e?style=flat-square" alt="50 Clients p95 217 ms" />
+</p>
+
+<br />
+
+<table>
+  <tr>
+    <th align="center">🚀 Live Link</th>
+    <th align="center">What to Try</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://krikbuzz-live-qb78.onrender.com"><strong>krikbuzz-live-qb78.onrender.com</strong></a></td>
+    <td align="center"><strong>India vs Australia</strong> (<code>demo</code>) · Always-running simulated T10</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://krikbuzz-live-qb78.onrender.com/?match=rivals"><strong>/?match=rivals</strong></a></td>
+    <td align="center"><strong>England vs South Africa</strong> (<code>rivals</code>) · Separate log, chat &amp; board</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="https://krikbuzz-live-qb78.onrender.com/api/health"><strong>/api/health</strong></a></td>
+    <td align="center">Returns <code>{"status":"ok"}</code> (keep-alive via <code>cron-job.org</code>)</td>
+  </tr>
+</table>
+
+<p><sub><strong>Guest access</strong> works with no login. Use <strong>Sign in → Try as a demo fan</strong> to predict overs, chat and earn points.<br />
+<strong>Transparency:</strong> All teams, players, events, win estimates and tracking coordinates are <strong>simulated</strong> (no real-world cricket feed).<br />
+<em>Hosting note:</em> Deployed on Render Free (<code>cron-job.org</code> keep-alive). Render Free has no persistent disk, so container restarts/redeploys reset SQLite data.</sub></p>
+
+</div>
+
+---
 
 ### 🛠️ Tech Stack
 
