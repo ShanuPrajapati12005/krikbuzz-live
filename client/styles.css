@@ -409,8 +409,9 @@ body:has(dialog[open]){overflow:hidden}
     scroll-padding-bottom:calc(var(--bottom-h) + var(--views-h) + 16px);
   }
   .wrap,.compact{width:min(680px,calc(100% - 30px))}
-  .header{height:var(--header-h);gap:8px}
-  .header nav,.standings-preview,.desktop-target,.preferences,.strip,.feed .tabs,.feed-title h2{display:none}
+  .header{height:var(--header-h);gap:6px}
+  .header nav,.standings-preview,.desktop-target,.alerts-toggle,.strip,.feed .tabs,.feed-title h2{display:none}
+  .preferences{display:flex}
   .mobile{display:flex}
   .matches-link{padding:0 8px;gap:4px;min-height:44px;color:var(--brand);font-weight:650}
   .header .icon{height:44px;width:44px}
@@ -502,12 +503,13 @@ body:has(dialog[open]){overflow:hidden}
   :root{--inset:16px;--gap:15px;--radius:12px}
   .wrap,.compact{width:calc(100% - 24px)}
   .match-views button{font-size:14px}
-  .matches-link{font-size:14px;gap:3px;padding:0 5px}
-  .brand{font-size:23px;gap:3px;letter-spacing:-1.3px}
-  .brand img{width:33px}
-  .icon{width:38px;height:42px}
+  .matches-link{font-size:13px;gap:2px;padding:0 4px}
+  .brand{font-size:21px;gap:3px;letter-spacing:-1.2px}
+  .brand img{width:28px}
+  .actions{gap:2px}
+  .header .icon{width:38px;height:40px}
   .icon svg{width:18px;height:18px}
-  .login{min-height:38px;padding:0 12px;gap:5px;font-size:13px;margin-left:3px}
+  .login{min-height:38px;padding:0 11px;gap:4px;font-size:13px;margin-left:2px}
   .login span{max-width:57px}
   .login svg{display:none}
   .actions .login:has(b){min-height:44px;width:44px;padding:0;border-radius:50%;font-size:13px}
@@ -587,10 +589,11 @@ body:has(dialog[open]){overflow:hidden}
   .feed-title button{font-size:13px}
   .bottom button{font-size:12px}
   .header{gap:2px}
-  .brand{font-size:21px}
-  .brand img{width:27px}
-  .icon{width:33px}
-  .login{padding:0 8px;font-size:12px}
+  .brand{font-size:19px}
+  .brand img{width:24px}
+  .matches-link{font-size:12px;padding:0 3px}
+  .header .icon{width:34px;height:38px}
+  .login{padding:0 9px;font-size:12px}
   .login span{max-width:52px}
   .tabs{gap:12px}
   .tabs button,.compact{font-size:12px}

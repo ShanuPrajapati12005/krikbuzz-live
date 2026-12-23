@@ -331,7 +331,7 @@ function App(){
   const live=status==='Live';
   const themeName=dark?'Light mode':'Dark mode';
   const themeButton=<button className="icon" title={themeName} aria-label={themeName} onClick={toggleTheme}>{dark?<Sun/>:<Moon/>}</button>;
-  const alertsButton=matchId==='demo'&&<button className={'icon '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>;
+  const alertsButton=matchId==='demo'&&<button className={'icon alerts-toggle '+(alerts?'on':'')} aria-pressed={alerts} disabled={alertsBusy} title="Wicket alerts" aria-label="Wicket alerts" onClick={toggleAlerts}>{alerts?<BellRing/>:<Bell/>}</button>;
   const matchNav=[['match','Match',Radio],['predict','Predict',Target],['ask','Ask',MessageCircleQuestion],['chat','Chat',MessagesSquare]];
   return <>
     <a href="#match-content" className="skip">Skip to match</a>
