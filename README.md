@@ -1,9 +1,30 @@
-# Krikbuzz Live
+# 🏏 Krikbuzz Live
 
-A mobile-first live cricket match centre with two always-running simulated T10 series: **India vs Australia** (`demo`, default at `/`) and **England vs South Africa** (`rivals`, at `/?match=rivals`). Every delivery has a permanent, strictly increasing sequence stored in SQLite WAL, broadcast in real time over WebSockets, enriched asynchronously by Gemini, and backed by over predictions, leaderboards, fan chat and scorecard-grounded Q&A.
+**AccioJob India AI Open Hackathon · Round 2 · Full Stack Developer**  
+A mobile-first, always-running live cricket match centre with **real-time WebSocket delivery**, **ordered disconnect replay**, **over predictions & leaderboards**, **AI-moderated fan chat**, and **scorecard-grounded Gemini AI commentary & Q&A**.
 
-> **Transparency:** All teams, players, match events, win estimates and tracking coordinates are **simulated**. No real-world cricket feed or pre-recorded UI loop is used.
-> **Live URL:** Deployment in progress on Render (free tier + `cron-job.org` keep-alive). *Note: Render Free has no persistent disk, so container restarts reset SQLite data.*
+> ### 🚀 Live Demo
+>
+> | Link | What to Try |
+> | --- | --- |
+> | 🌐 **[Open Krikbuzz Live (`demo`)](https://krikbuzz-live-qb78.onrender.com)** | **India vs Australia** · Always-running simulated T10 |
+> | 🏟️ **[Open Second Series (`rivals`)](https://krikbuzz-live-qb78.onrender.com/?match=rivals)** | **England vs South Africa** · Separate sequence, chat & board |
+> | 💓 **[Health Check (`/api/health`)](https://krikbuzz-live-qb78.onrender.com/api/health)** | Returns `{"status":"ok"}` (monitored via `cron-job.org`) |
+>
+> **Guest access** works immediately with no login. Use **Sign in → Try as a demo fan** to predict overs, chat and track points.  
+> **Transparency:** All teams, players, events, win estimates and tracking coordinates are **simulated** (no real-world cricket feed or pre-recorded loop).  
+> *Hosting note:* Running on Render Free (`cron-job.org` keep-alive). Because Render Free has no persistent disk, container restarts/redeploys reset SQLite data.
+
+### 🛠️ Tech Stack
+
+| Layer | Technologies |
+| --- | --- |
+| **Frontend & PWA** | React 19, esbuild, Base UI, Lucide Icons, custom responsive CSS (light/dark, mobile-first), Brotli precompression, Service Worker (offline scorecard) |
+| **Backend & Realtime** | Node.js 24.14+, Express 5, native `ws` WebSocket hub, `cron-job.org` keep-alive |
+| **Persistence** | SQLite (WAL mode) via `node:sqlite`, single-transaction scoring & replay log |
+| **AI & Guardrails** | Google Gemini (`gemini-3.5-flash-lite`) with JSON Schema closed-enum validation + deterministic server facts & fail-closed moderation |
+| **Scaling & Extras** | Redis Pub/Sub optional 2nd WS gateway (G1), Web Push (`web-push`, VAPID), Web Speech voice input, Playwright + axe WCAG tests |
+| **Deployment** | Docker (`node:24-bookworm-slim`, non-root user), Render Web Service, GitHub Actions CI |
 
 ## How it works (Architecture & Workflows)
 
@@ -129,14 +150,14 @@ flowchart TD
 | --- | --- | --- |
 | **M1** | Auth & roles | Salted `scrypt`, hashed opaque Bearer tokens, server-enforced `fan`/`admin` roles (fan `simulate` returns `403`). |
 | **M2** | Live feed & data model | Continuous `demo` T10 (~2.7 s) + separate `rivals` series, SQLite WAL, legal-ball overs, wides/no-balls/wickets/innings rollover without resetting `seq`. |
-| **M3** | Realtime & replay | Match-scoped `/ws`, ordered replay before live. Localhost standalone 50-client probe: `250/250`, `p95 26 ms`, `max 27 ms`, 3 missed replayed. *Public URL latency pending deploy.* |
-| **M4** | Predictions & leaderboard | One pick per fan per upcoming over (`0-5`, `6-10`, `11+`), locks on first ball (even extra), `10/3/0` scoring, live all-time & 7-day standings. |
-| **M5** | Fan chat & moderation | Per-match real-time chat, rolling `5/10s` (`429`), English/Hindi/Hinglish abuse check (`422`), fail-closed `503` on provider outage, report/block tools. |
-| **M6** | Grounded AI | Async per-ball commentary, grounded Q&A refusing unknown/adversarial queries. Local live Gemini 3.5 Flash-Lite probe passed `5/5` HTTP 200 (commentary, Q&A, moderation, 3 highlights). *Deployed check pending.* |
-| **M7** | Product quality | Mobile-first responsive UI (320–1366 px), keyboard nav, visible focus, light/dark themes, dedicated routes, Brotli bundles, axe WCAG checks (`0` violations in automated suite). |
+| **M3** | Realtime & replay | Match-scoped `/ws`, ordered replay before live. **Verified live on Render:** `50` simultaneous WSS clients, `250/250` deliveries, `min 145 ms`, `p95 217 ms`, `max 221 ms`, `3` missed replayed in order, live resumed. |
+| **M4** | Predictions & leaderboard | One pick per fan per upcoming over (`0-5`, `6-10`, `11+`), locks on first ball (even extra), `10/3/0` scoring, live all-time & 7-day standings. **Verified live:** create `201`, duplicate `409`, locked over `409`. |
+| **M5** | Fan chat & moderation | Per-match real-time chat, rolling `5/10s` (`429`), English/Hindi/Hinglish abuse check (`422`), fail-closed `503` on provider outage, report/block tools. **Verified live:** clean `201`, burst `422×5 + 429`. |
+| **M6** | Grounded AI | Async per-ball commentary, grounded Q&A refusing unknown/adversarial queries. **Verified live on Render:** Gemini 3.5 Flash-Lite returned `AI + scorecard` on Ask, `27` provider successes and `20/77` Gemini-commented balls in one round (*4 rate-limit errors / 23 skipped under free quota; scorecard fallback kept feed unblocked*). |
+| **M7** | Product quality | Mobile-first responsive UI (320–1366 px), keyboard nav, visible focus, light/dark themes, dedicated routes, Brotli bundles, axe WCAG checks (`0` violations in automated suite). **Verified live** guest UI on both fixtures (`0` error banners / console errors). |
 | **G1** | Redis Pub/Sub (2 hubs) | CI-verified (`npm run test:redis`) with 25 sockets per hub sharing one local WAL file. *Not a multi-host production deployment.* |
-| **G2** | AI innings summary | Up to 3 distinct verified delivery IDs ranked per innings (short chases honestly return fewer). |
-| **Bonus** | Push, PWA offline, Voice | Offline scorecard & SW tested in Chrome. Web Push & mic voice implemented; *physical-device tests on HTTPS deploy pending.* |
+| **G2** | AI innings summary | **Verified live on Render:** `recapSource=gemini`, `3` distinct verified highlight IDs ranked per innings. |
+| **Bonus** | Push, PWA offline, Voice | `VAPID` public key exposed live; offline scorecard & SW tested in Chrome. *Physical-phone background Web Push & mic voice input still need device verification.* |
 
 ## Run locally
 
@@ -219,12 +240,12 @@ Use `Authorization: Bearer <token>` on protected requests. The three legal bucke
 | Area | Current evidence |
 | --- | --- |
 | Auth, roles, scoring, chat, predictions, leaderboard, replay | Local server routes implemented. Integration tests exercise the actual HTTP and WS handlers using local IPC. |
-| Realtime | A standalone localhost probe delivered 250 updates to 50 clients on `demo` at p95 81 ms, maximum 99 ms. With browser and server tests competing for resources, the same probe reached p95 1,393 ms and maximum 1,734 ms, above the 1 s target. Both runs recovered three missed deliveries in order and continued live. Repeat on the deployed host with representative load. An independent test recovered 208 deliveries across a round change. Public internet latency remains unmeasured. |
-| AI | Live Gemini 3.5 Flash-Lite checks passed for commentary, top scorer, moderation of a positive and an abusive post, and a three-highlight recap. Some requests failed during continuous play, which used the scorecard fallback. The admin panel reports failures and skipped requests. Check quota before deployment. |
+| Realtime | **Live Render (free tier):** 50 simultaneous public WSS clients received `250/250` deliveries at `min 145 ms`, `p95 217 ms`, `max 221 ms`, replayed 3 missed deliveries in order and resumed live. Localhost standalone probe: `p95 26 ms`, `max 27 ms`. Earlier competing local load reached `1,734 ms`. |
+| AI | **Live Render Gemini 3.5 Flash-Lite:** `27` successes, `AI + scorecard` Ask answer, `recapSource=gemini` with `3` highlights and `20/77` Gemini-commented balls in one round. `4` rate-limit errors / `23` skipped occurred under free quota; scorecard fallback kept live delivery unblocked. |
 | UI | The match centre includes an interactive over chart, live player strip, innings comparison, match recap and pick history. React rendering tests cover both innings. Chrome checks cover mobile navigation, keyboard focus, prediction scoring, Q&A, chat and offline replay. |
 | Two WebSocket hubs | Redis 7 CI exercises 25 sockets per hub, ordered replay, sync and fan chat. Both processes use one local database. |
 | Extras | Voice input in supported browsers, cached offline scorecard, background Web Push and connected-tab alerts. Automated tests cover encrypted push construction and the worker handler. Physical phone delivery and microphone input still need device tests. |
-| Deployment | Container build recipe included. Public preview, container run and incognito checks pending. |
+| Deployment | Live on Render Free (`https://krikbuzz-live-qb78.onrender.com`) with `cron-job.org` keep-alive. Container restarts wipe SQLite (no persistent disk on free tier). Set `PUBLIC_URL` on Render to enable `/sitemap.xml` and canonical tags. |
 
 ## Fan accounts
 
@@ -294,5 +315,6 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | Gemini adapter | Per-delivery commentary selection, question routing, moderation and highlight selection | Server calculates numbers. Provider choices are validated against allowed outputs. A malformed provider fixture cannot insert its own numeric answer. Missing credentials use rule-based behaviour only. |
 | Antigravity (Gemini Helium), 23 Dec | Baseline audit, standalone 50-client and restart persistence verification, Q&A intent fix for team boundary and team run questions across both fixtures | Reproduced `rivals` team boundary miss and fixed `server/intelligence.js` with regression tests in `test/grounding.test.js`. Verified 48/48 tests, Chrome UI suite and standalone localhost probe (`p95 26 ms`, `max 27 ms`). Live public deployment, Gemini provider run and physical-device checks still pending. |
 | Antigravity (Gemini Helium), 23 Dec | Live Gemini IPv4-first verification, local startup, and README architecture/workflow Mermaid diagrams | Diagnosed local IPv6 connect timeout (`UND_ERR_CONNECT_TIMEOUT`) and verified 5/5 HTTP 200 Gemini 3.5 Flash-Lite checks with `--dns-result-order=ipv4first`. Added system architecture, replay sequence, user/admin workflow, AI grounding diagrams and M1–M7/G1–G2/Bonus matrix to `README.md`. |
+| Antigravity (Gemini Helium), 23 Dec | Live Render deployment verification & README polish | Verified `https://krikbuzz-live-qb78.onrender.com` (public 50-client WSS probe `p95 217 ms` / `max 221 ms`, auto-advance, `403`/`409`/`422`/`429`, live Gemini Ask & 3-highlight recap, guest browser UI on both matches). Added Live Demo box, Tech Stack table and verified live evidence to `README.md`. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).
