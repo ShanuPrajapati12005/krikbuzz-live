@@ -20,7 +20,7 @@ export function useSchedule(online){
   },[online]);
   return online?schedule:false;
 }
-const link=id=>id==='demo'?'/':'/?match='+id;
+const link=id=>window.location.pathname+(id==='demo'?'':'?match='+id);
 const label=id=>fixtures[id].map(t=>teamName[t]).join(' vs ');
 export function MatchStrip({schedule,s,open}){
   return <div className="strip">

@@ -2,7 +2,8 @@ import {setWicketAlerts} from './alerts.js';
 import {createRoot} from 'react-dom/client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {CalendarDays,ChevronDown,Menu,RotateCcw,ArrowRight,ArrowUp,AudioLines,Bell,BellRing,Check,ChevronRight,CircleHelp,LockKeyhole,MessagesSquare,Mic,Moon,Sun,Radio,ShieldCheck,MessageCircleQuestion,Target,Trophy,UserRound,X} from 'lucide-react';
-import {Hero,Feed,Catchup,CompactScore,RecentOvers,matchViews} from './Match.jsx';
+import {pages,matchViews} from '../server/pages.js';
+import {Hero,Feed,Catchup,CompactScore,RecentOvers} from './Match.jsx';
 import {Messages} from './Chat.jsx';
 import {Admin} from './Admin.jsx';
 import {History,OnField} from './MatchPulse.jsx';
@@ -71,7 +72,7 @@ function Predict({s,user,open,live,history,setHistory}){
     {error&&<p className="error" role="alert">{error}</p>}
   </section>;
 }
-function Talk({data,user,open,mode,setMode,live,visible}){
+function Talk({data,user,open,mode,live,visible}){
   const ask=mode==='ask';
   const [question,write]=useState(''),[text,type]=useState(''),[answers,save]=useState([]),[error,fail]=useState(''),[busy,setBusy]=useState(false),[listening,listen]=useState(false);
   const scroll=useRef(), speech=useRef(null);
@@ -124,7 +125,6 @@ function Talk({data,user,open,mode,setMode,live,visible}){
   }
   return <section className="card talk" id="talk" aria-label="Ask and chat">
     <h2 className="mobile talk-title">{ask?<><MessageCircleQuestion size={19}/>Ask the match</>:<><MessagesSquare size={19}/>Fan chat</>}</h2>
-    <div className="tabs"><button className={ask?'active':''} aria-pressed={ask} onClick={()=>setMode('ask')}><MessageCircleQuestion size={17}/>Ask the match</button><button className={!ask?'active':''} aria-pressed={!ask} onClick={()=>setMode('chat')}><MessagesSquare size={17}/>Fan chat</button></div>
     {!ask&&<Crowd key={data.match.round} data={data} user={user} open={open} live={live}/>}
     <div ref={scroll} className="stream" onScroll={e=>{
       const node=e.currentTarget;
@@ -217,10 +217,10 @@ function Board({rows:all,user}){
     <div className="switch"><button aria-pressed={!week} onClick={()=>change(false)}>All time</button><button aria-pressed={week} onClick={()=>change(true)}>Last 7 days</button></div>
     {!rows?<p>{rows===false?'Standings unavailable.':'Loading standings…'}</p>:!rows.length?<p className="empty">No settled predictions yet. Make a pick to get on the board.</p>:rows.map(r=><div className="rank" key={r.userId}><strong>#{r.rank}</strong><div><b>{r.name}{r.userId===user?.id?' (you)':''}</b><small>{r.correct} exact · {r.played} played</small></div><b>{r.points} pts</b></div>)}</>;
 }
-function StandingsPreview({rows,open,user}){
+function StandingsPreview({rows,visit,user}){
   return <section className="card standings-preview" aria-label="Leading fans">
     <div className="row"><h2><Trophy size={18}/>Leaderboard</h2>
-      <button className="textbtn" onClick={()=>open('leaders')}>View all<ChevronRight size={15}/></button>
+      <button className="textbtn" onClick={()=>visit('leaderboard')}>View all<ChevronRight size={15}/></button>
     </div>
     {rows.length?rows.slice(0,3).map(r=><div className="leader-line" key={r.userId}>
       <strong>#{r.rank}</strong><span>{r.name}{user?.id===r.userId?' (you)':''}</span><b>{r.points} pts</b>
@@ -228,14 +228,37 @@ function StandingsPreview({rows,open,user}){
   </section>;
 }
 
+function readPage(){
+  const url=location.pathname.replace(/\/$/,'').toLowerCase()||'/';
+  return Object.hasOwn(pages,url)?url:'/';
+}
+const pageURL=path=>path+location.search;
 function App(){
   const {data,status,caught}=useLive();
   const schedule=useSchedule(status==='Live');
   const [recovery,hold]=useState(null);
-  const [modal,open]=useState(''),[mode,setMode]=useState('ask'),[alerts,setAlerts]=useState(['on','push'].includes(localStorage.getItem('alerts'))),[notice,tell]=useState('');
+  const [modal,open]=useState(''),[alerts,setAlerts]=useState(['on','push'].includes(localStorage.getItem('alerts'))),[notice,tell]=useState('');
   const close=()=>open('');
-  const [page,setPage]=useState('match'),[away,setAway]=useState(false);
-  const [view,setView]=useState('Commentary');
+  const [path,setPath]=useState(readPage),[away,setAway]=useState(false);
+  const details=matchViews.includes(pages[path]);
+  const page=details?'details':path.slice(1)||'match';
+  const view=details?pages[path]:'Commentary';
+  const matchPage=page==='match'||details;
+  useEffect(()=>{
+    const prior=window.history.scrollRestoration;
+    window.history.scrollRestoration='manual';
+    const restore=()=>{close();setPath(readPage());};
+    window.addEventListener('popstate',restore);
+    return ()=>{window.removeEventListener('popstate',restore);window.history.scrollRestoration=prior;};
+  },[]);
+  useLayoutEffect(()=>{
+    document.title=pages[path]+' · '+fixtures[matchId].join(' vs ')+' · Krikbuzz Live';
+    // Scroll after the old scoreboard has left the layout. A focused tab can
+    // otherwise pull the browser back to its previous position during a switch.
+    window.scrollTo(0,0);
+    const frame=requestAnimationFrame(()=>window.scrollTo(0,0));
+    return ()=>cancelAnimationFrame(frame);
+  },[path]);
   const session=useAccount(status,close,tell);
   const {user,settings,dark,signOut}=session;
   const [history,setHistory]=useState([]);
@@ -267,39 +290,34 @@ function App(){
       pendingAlerts(false);
     }
   }
-  function visit(where,nextView='Commentary') {
-    const mobile=matchMedia('(max-width: 850px)').matches;
-    setPage(where);
-    if(where==='details'||where==='match')setView(nextView);
-    if(where==='ask'||where==='chat') setMode(where);
-    if(!mobile&&where==='match') window.scrollTo(0,0);
+  // Keep the live socket and private drafts mounted while changing the URL.
+  function navigate(next,focus=true){
+    close();
+    if(next!==path){
+      window.history.pushState(null,'',pageURL(next));
+      setPath(next);
+    }else window.scrollTo(0,0);
+    if(!focus)return;
     requestAnimationFrame(()=>{
-      if(mobile){
-        window.scrollTo(0,0);
-        document.getElementById('match-content')?.focus({preventScroll:true});
-        return;
+      let target;
+      if(matchMedia('(min-width:851px)').matches){
+        if(next==='/predict')target=document.querySelector('.choices button:enabled, .predict .primary:enabled');
+        if(next==='/chat'||next==='/ask')target=document.querySelector('.composer input:enabled, .join:enabled');
       }
-      const panel=document.getElementById(where==='match'?'live':where==='predict'?'predict':'talk');
-      if(!panel)return;
-      if(where!=='match'){
-        const box=panel.getBoundingClientRect();
-        if(box.top<126||box.bottom>window.innerHeight-12)panel.scrollIntoView({block:'start'});
-      }
-      if(where==='match')document.getElementById('match-content')?.focus({preventScroll:true});
-      else{
-        const target=where==='predict'?'.choices button:enabled':'.composer input:enabled, .join:enabled';
-        (panel.querySelector(target)||panel.querySelector('button:enabled'))?.focus({preventScroll:true});
-      }
+      (target||document.getElementById('match-content'))?.focus({preventScroll:true});
     });
   }
-  function changeView(name){
-    setView(name);
-    setPage(name==='Commentary'?'match':'details');
-    // A sticky tab can be clicked many overs down the feed.
-    const panel=document.getElementById('match-details');
-    if(!panel)return;
-    const top=panel.getBoundingClientRect().top;
-    if(top<120||window.innerHeight-top<290)panel.scrollIntoView({block:'start'});
+  function visit(where,nextView){
+    navigate(where==='match'?'/':'/'+(nextView||where).toLowerCase());
+  }
+  function follow(event,next){
+    if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    navigate(next);
+  }
+  function showLeaders(){
+    if(matchMedia('(max-width:850px)').matches)open('leaders');
+    else visit('leaderboard');
   }
   const live=status==='Live';
   const themeName=dark?'Light mode':'Dark mode';
@@ -311,13 +329,12 @@ function App(){
     <header><div className="wrap header">
       <button className="brand" onClick={()=>visit('match')} translate="no"><img src="/icon.svg" width="43" height="38" alt=""/>Krikbuzz</button>
       <nav aria-label="Match navigation">
-        {matchNav.map(([value,label,Icon])=>{
-          const selected=page===value||(value==='match'&&page==='details');
-          return <button key={value} aria-current={selected?'page':undefined} className={selected?'active':''}
-            onClick={()=>visit(value)} disabled={!data}><Icon aria-hidden="true" size={17}/>
-            {({match:'Match centre',chat:'Fan chat',ask:'Ask the match'})[value]||label}</button>;
+        {[...matchNav,['leaderboard','Leaderboard',Trophy]].map(([value,,Icon])=>{
+          const selected=page===value||(value==='match'&&details);
+          const url=value==='match'?'/':'/'+value;
+          return <a key={value} aria-current={selected?'page':undefined} className={selected?'active':''}
+            href={pageURL(url)} onClick={e=>follow(e,url)}><Icon aria-hidden="true" size={17}/>{pages[url]}</a>;
         })}
-        <button onClick={()=>open('leaders')} aria-haspopup="dialog"><Trophy size={17}/>Leaderboard</button>
       </nav>
       <div className="actions">
         <button className="mobile matches-link" aria-haspopup="dialog" onClick={()=>open('matches')} disabled={!data}>Matches<ChevronDown size={16}/></button>
@@ -338,30 +355,39 @@ function App(){
             onClick={()=>visit('details',name)}>{name}</button>
         )}</div>
       </nav>
-      <div className={'dock '+(away?'away':'')}>
+      <div className={'dock '+(away&&page==='match'?'away':'')}>
         <CompactScore s={data.match} status={status} onMatch={()=>visit('match')}/>
       </div>
       <main className="wrap layout" id="match-content" tabIndex={-1}>
-        <h1 className="sr-only">Krikbuzz Live · {fixtures[matchId].map(t=>teamName[t]).join(' vs ')} T10</h1>
+        <h1 className="sr-only">{pages[path]} · Krikbuzz Live · {fixtures[matchId].map(t=>teamName[t]).join(' vs ')} T10</h1>
         <div className="scoreboard" id="live">
           {!live&&<div className="offline" role="status">Showing saved score · {status} · Updates paused</div>}
           <Hero s={data.match} status={status}/>
           <OnField s={data.match}/>
         </div>
         <div className="left">
-          <Feed lang={settings.language} setLang={language=>prefer({language})} favourite={settings.player} data={data} open={open} view={view} onView={changeView}/>
+          <Feed lang={settings.language} setLang={language=>prefer({language})} favourite={settings.player} data={data} open={open} view={view} onView={name=>navigate('/'+name.toLowerCase(),false)}/>
         </div>
         <aside aria-label="Participate">
-          <Predict key={epoch} s={data.match} user={user} history={history} setHistory={setHistory} open={open} live={live}/>
-          {page==='predict'&&data.match.nextOver?.innings===data.match.innings&&<RecentOvers s={data.match}/>}
-          <div className="fan-tools">
-            <Talk key={user?.id??"guest"} data={data} user={user} open={open} mode={mode} visible={page==='ask'||page==='chat'} setMode={visit} live={live}/>
-            <StandingsPreview rows={data.leaderboard} open={open} user={user}/>
+          <div className="action-page">
+            <Predict key={epoch} s={data.match} user={user} history={history} setHistory={setHistory}
+              open={name=>name==='leaders'?showLeaders():open(name)} live={live}/>
+            <Talk key={user?.id??'guest'} data={data} user={user} open={open} mode={page==='chat'?'chat':'ask'}
+              visible={page==='ask'||page==='chat'} live={live}/>
+            {page==='leaderboard'&&<section className="card leader-page"><Board rows={data.leaderboard} user={user}/></section>}
           </div>
+          {!matchPage&&<div className="match-context">
+            <div className="context-lineup card">
+              <button className="context-link" onClick={()=>visit('match')}><Radio size={18}/>Live match<ChevronRight size={16}/></button>
+              <OnField s={data.match}/>
+            </div>
+            {(page!=='predict'||data.match.nextOver?.innings===data.match.innings)&&<RecentOvers s={data.match}/>}
+            {page==='predict'&&<StandingsPreview rows={data.leaderboard} visit={visit} user={user}/>}
+          </div>}
         </aside>
       </main>
       <nav className="bottom" aria-label="Match navigation">{matchNav.map(([value,label,Icon])=>
-        <button key={value} aria-current={page===value?'page':undefined} onClick={()=>visit(value)}><Icon/>{label}</button>)}
+        <button key={value} aria-current={page===value||(value==='match'&&details)?'page':undefined} onClick={()=>visit(value)}><Icon/>{label}</button>)}
         <button onClick={()=>open('menu')} aria-haspopup="dialog" aria-expanded={modal==='menu'}><Menu/>Menu</button>
       </nav>
     </div>}

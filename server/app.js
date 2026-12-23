@@ -1,3 +1,4 @@
+import {pages} from './pages.js';
 import {fixtures} from './fixtures.js';
 import {validateSubscription} from './push.js';
 import express from 'express';
@@ -309,6 +310,7 @@ export async function createApp({path=':memory:', interval=2700, seed=true, ai=m
   }
   for(const id of ids)registerRoutes(store.forMatch(id));
   app.use(express.static('dist',{maxAge:0}));
+  app.get(Object.keys(pages),(req,res)=>res.sendFile('index.html',{root:'dist'}));
   app.use((req,res)=>res.status(404).json({error:'Not found.'}));
   app.use((err,req,res,next)=>{
     if(res.headersSent) return next(err);

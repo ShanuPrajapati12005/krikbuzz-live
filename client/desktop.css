@@ -1,15 +1,15 @@
-/* Keep match tools beside the action when both columns fit. */
+/* The match fills the main canvas. Participation pages keep a live reference column. */
 @media (min-width:851px){
   :root{--mast:66px;--radius:15px;scroll-padding-top:calc(var(--mast) + 64px)}
-  .wrap,.compact{max-width:1280px;width:calc(100% - clamp(44px,7vw,108px))}
+  .wrap,.compact{max-width:none;width:calc(100% - clamp(44px,7vw,144px))}
   header{position:sticky;top:0;z-index:8;color:#fff;background:#081c40;border-bottom:1px solid #213961}
   .header{height:var(--mast);gap:clamp(22px,3vw,50px)}
   .header .brand{font-size:27px}
   .header nav{gap:clamp(15px,2vw,32px)}
-  .header nav button{color:#c9d8ef;gap:7px;font-size:14px}
-  .header nav :is(.active,:enabled:hover){color:white}
-  .header nav button.active:after{background:#71caff}
-  .header nav button.active svg{color:#71caff}
+  .header nav a{display:inline-flex;align-items:center;text-decoration:none;font-weight:600;color:#c9d8ef;gap:7px;font-size:14px}
+  .header nav a:is(.active,:hover){color:white}
+  .header nav a.active:after{background:#71caff}
+  .header nav a.active svg{color:#71caff}
   .header .icon.on,.header .icon:enabled:hover{background:#203961;color:#d7edff}
   .header .login{background:#215ee9;border-radius:10px}
   .header .login:enabled:hover{background:#184dcc}
@@ -21,7 +21,37 @@
   .strip-row a[aria-current=page]:before{content:"";width:7px;height:7px;border-radius:50%;background:#e53859;margin-right:3px}
   .strip-row a small{padding-left:12px;border-left:1px solid var(--border);margin-left:5px;color:var(--muted);font-weight:600}
   .strip-row button{gap:7px}
-  .layout{padding-top:0;align-items:start}
+  .layout{display:flex;flex-direction:column;align-items:stretch;padding-top:0;gap:24px}
+  :is([data-page=match],[data-page=details]) .layout aside,
+  [data-page]:not([data-page=match]) .scoreboard,
+  [data-page]:not([data-page=match],[data-page=details]) .left,
+  [data-page=predict] .talk,[data-page]:not([data-page=predict]) .predict,
+  [data-page=leaderboard] .talk{display:none}
+  [data-page]:not([data-page=match]) .dock{
+    display:block;position:sticky;top:var(--mast);box-shadow:none;background:var(--page);
+    padding-bottom:18px;
+  }
+  [data-page]:not([data-page=match]) .compact{
+    background:#0a2148;border-radius:14px;padding:18px 25px;font-size:15px;min-height:76px;
+  }
+  [data-page]:not([data-page=match]) .compact strong{font-size:21px}
+  [data-page]:not([data-page=match]) .compact .flag{width:32px}
+  [data-page]:not([data-page=match]) .compact:after{content:'Full match ↑';color:#dbeaff;border-left:1px solid #395686;padding-left:20px}
+  [data-page=details] .layout{padding-top:2px}
+  [data-page=details] .feed-head{top:calc(var(--mast) + 76px)}
+  [data-page=details] .new-balls{top:calc(var(--mast) + 158px)}
+  .feed .tabs{height:64px}
+  .feed .tabs button{font-size:16px}
+  .feed .delivery{padding-block:22px}
+  .feed .play p{font-size:15px}
+  .feed .play b{font-size:16px}
+  .feed-title{padding-block:16px}
+  .feed-title button{font-size:14px}
+  .feed .inner{padding-block:30px}
+  .feed .team-member{min-height:60px}
+  .feed th,.feed td{padding-block:16px}
+  .hero{grid-template-columns:56% minmax(0,1fr)}
+  .field{padding-block:21px}
   .dock.away{top:var(--mast)}
   .card,.scoreboard{box-shadow:0 2px 5px #07172f05}
   .hero{background:#081e44}
@@ -66,42 +96,74 @@
   .leader-line strong{color:var(--brand)}
   .leader-line span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:550}
   .leader-line b{margin-left:auto;white-space:nowrap}
-  .talk .stream{height:clamp(200px,25vh,298px)}
-  .talk:has(.fan-poll) .stream{height:clamp(150px,20vh,225px)}
-  .talk .tabs button{flex:1}
-  .talk .tabs button:first-child{flex:1.25}
-  .talk .tabs{gap:8px}
-  .talk .suggestion{padding:12px 0}
-  aside{align-self:stretch}
-  .fan-tools{display:flex;flex-direction:column;gap:var(--gap)}
-  @media(min-height:860px){.fan-tools{position:sticky;top:calc(var(--mast) + 72px)}}
+  .layout aside{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(320px,1fr);gap:24px;align-items:start}
+  .action-page,.match-context{min-width:0}
+  .match-context{display:flex;flex-direction:column;gap:20px}
+  .context-link{display:flex;justify-content:start;width:100%;padding:18px var(--inset);border-bottom:1px solid var(--line);font-size:17px}
+  .context-link svg{color:var(--brand)}
+  .context-link svg:last-child{margin-left:auto}
+  .match-context .field{display:flex;flex-direction:column;gap:0;border:none;padding:6px var(--inset)}
+  .match-context .field>div{padding:14px 0}
+  .match-context .field>div+div{padding-left:0;border:0;border-top:1px solid var(--line)}
+  .match-context .player{margin-top:3px}
+  .recent{display:block;padding:var(--inset)}
+  .recent h2{font-size:18px;margin-bottom:14px}
+  .recent-row{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:14px 0;font-size:14px}
+  .recent-row:last-child{padding-bottom:0}
+  .recent-row>span{color:var(--muted);white-space:nowrap}
+  .recent-row .catchstrip{margin:0;gap:5px}
+  .recent-row .ball.small{width:24px}
+  .recent-row b{margin-left:auto;white-space:nowrap}
+  .action-page{--inset:clamp(22px,2.2vw,40px)}
+  .action-page .talk-title{display:flex;border-bottom:1px solid var(--line);padding:22px var(--inset)}
+  .action-page h2{font-size:23px;letter-spacing:-.6px;gap:10px}
+  .action-page .talk-title svg,.action-page .desktop-target{width:24px;height:24px}
+  .action-page .predict{padding-block:var(--inset)}
+  .action-page .question{font-size:18px;line-height:1.6;margin:24px 0}
+  .action-page .choices{gap:16px}
+  .action-page .choices button{min-height:88px;font-size:23px}
+  .action-page .primary{min-height:54px;margin-top:22px;font-size:16px}
+  .action-page .rules{margin-top:18px}
+  .action-page :is(.rules,.rules button,.points,.picks button){font-size:14px}
+  .action-page .deadline{display:block;text-align:center;font-size:14px;color:var(--muted);margin-top:16px}
+  .leader-page .switch{max-width:400px;margin-block:24px}
+  .leader-page .rank{padding-block:19px;font-size:17px}
+  .leader-page .rank small{font-size:13px}
+  .leader-page .rank strong{width:54px}
+  .talk{font-size:16px}
+  .talk .stream{height:clamp(330px,calc(100dvh - 435px),670px);padding-top:24px}
+  .talk:has(.fan-poll) .stream{height:clamp(230px,calc(100dvh - 578px),640px)}
+  .talk .assistant>p{font-size:15px;margin-bottom:18px}
+  .talk .suggestion{font-size:16px;padding:16px 0}
+  .talk .composer{margin-top:16px;padding:8px}
+  .talk .safety{font-size:14px}
+  .talk .fan-poll button,.talk .emotes button{min-height:44px;font-size:15px}
 }
 @media (min-width:1081px){
-  :root{--inset:clamp(18px,1.6vw,24px)}
-  .layout{
-    grid-template-columns:minmax(0,1fr) clamp(345px,29vw,406px);
-    grid-template-rows:auto 1fr;
-  }
-  .scoreboard{grid-column:1;min-width:0}
-  .left{grid-column:1;grid-row:2}
-  aside{grid-column:2;grid-row:1/3}
-  .hero{grid-template-columns:52% minmax(0,1fr);--pad-x:clamp(18px,1.9vw,28px);--pad-y:24px}
-  .hero-main{padding-right:clamp(10px,1.1vw,17px);background-position:center,center,78% center}
-  .score,.opposition{gap:10px}
-  .score{margin:20px 0 14px}
-  .score strong{font-size:clamp(43px,3.85vw,56px)}
-  .score b{font-size:clamp(23px,2vw,28px)}
-  .score span,.opposition span{font-size:14px;width:61px}
-  .hero-main .flag{width:clamp(30px,2.7vw,38px)}
-  .opposition b,.opposition strong{font-size:20px}
-  .equation{font-size:16px}
-  .explorer{padding-left:16px}
-  .overstrip{gap:10px}
-  .overstrip>div{gap:5px}
-  .field{padding:17px var(--inset);gap:20px}
-  .field>div+div{padding-left:20px}
-  .player,.player strong{font-size:15px}
-  .feed .tabs{height:61px}
+  :root{--inset:clamp(24px,2.1vw,40px)}
+  .hero{--pad-x:clamp(32px,3vw,56px);--pad-y:clamp(30px,2.5vw,48px)}
+  .hero-main>*{max-width:clamp(405px,35vw,610px)}
+  .hero-main .meta{font-size:14px;gap:14px}
+  .score,.opposition{gap:16px}
+  .score{margin:22px 0 18px}
+  .score strong{font-size:clamp(59px,5vw,85px)}
+  .score b{font-size:clamp(29px,2.4vw,42px)}
+  .score span,.opposition span{font-size:17px;width:82px}
+  .hero-main .flag{width:clamp(42px,3.6vw,61px)}
+  .opposition b,.opposition strong{font-size:25px}
+  .equation{font-size:20px;margin:24px 0 8px}
+  .rates{font-size:15px;gap:22px}
+  .explorer{padding-left:12px}
+  .graph-title h2{font-size:18px}
+  .graph-title,.overs button{font-size:14px}
+  .track{height:clamp(120px,10vw,170px)}
+  .bar b{font-size:15px}
+  .overstrip{font-size:15px;padding-top:18px}
+  .overstrip .ball.small,.overstrip .emptyball{width:31px;font-size:14px}
+  .field{padding:22px var(--pad-x,3vw);gap:34px}
+  .field small{font-size:14px}
+  .player,.player strong{font-size:18px}
+  .feed .tabs{gap:34px}
 }
 @media (min-width:851px) and (max-width:1220px){
   .wrap,.compact{width:calc(100% - 40px)}
@@ -117,15 +179,15 @@
   .overstrip .ball.small,.overstrip .emptyball{width:24px}
   .talk .tabs button{font-size:14px}
 }
-@media (min-width:1081px) and (max-width:1160px){
-  .field{gap:13px;padding-inline:15px}
-  .field>div+div{padding-left:13px}
-  .player,.player strong{font-size:14px}
-  .score b{font-size:22px}
-  .score strong{font-size:39px}
-  .meta,.rates{font-size:12px;gap:9px}
-  .meta span:nth-child(n+3):before{margin-right:6px}
-  .equation{font-size:15px}
+@media (min-width:851px) and (max-width:1100px){
+  .layout aside{grid-template-columns:minmax(0,1fr) 320px;gap:18px}
+  .recent-row{gap:6px;font-size:12px}
+  .recent-row .ball.small{width:22px}
+  .recent-row .catchstrip{gap:4px}
+  .action-page .choices{gap:10px}
+  .action-page h2{font-size:20px}
+  [data-page]:not([data-page=match]) .compact{gap:14px;font-size:13px;padding-inline:18px}
+  [data-page]:not([data-page=match]) .compact strong{font-size:17px}
 }
 @media (min-width:851px) and (max-width:1000px){
   .wrap,.compact{width:calc(100% - 32px)}
@@ -133,15 +195,11 @@
   .header .brand img{width:34px}
   .header{gap:17px}
   .header nav{gap:15px}
-  .header nav button{font-size:13px}
+  .header nav a{font-size:13px}
   .header .login:has(b) span{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
   .header .login{padding:0 10px}
   .strip-row a{padding-inline:8px;gap:5px}
   .strip-row a small{padding-left:8px;margin-left:2px}
-  .feed-head .catch span{display:none}
-  .feed .tabs{gap:12px}
-  .feed .tabs button{font-size:13px}
-  .feed-title{gap:2px}
-  .feed-title button{padding:0 7px}
-  .desktop-target{display:none}
+  .feed .tabs{gap:24px}
+  .feed .tabs button{font-size:15px}
 }

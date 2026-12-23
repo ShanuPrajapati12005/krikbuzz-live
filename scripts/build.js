@@ -1,3 +1,4 @@
+import { pages } from '../server/pages.js';
 import { build } from 'esbuild';
 import { cp, writeFile, readFile, readdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -15,7 +16,7 @@ const files = [
 ];
 const hash = createHash('sha256');
 for (const name of files) hash.update(await readFile('dist/'+name));
-const sw=await readFile('public/sw.js','utf8');
+const sw=(await readFile('public/sw.js','utf8')).replace('PAGE_ROUTES',JSON.stringify(Object.keys(pages)));
 const version = hash.update(sw).digest('hex').slice(0,12);
 await writeFile('dist/sw.js',sw.replace('SHELL_FILES',JSON.stringify(['/',...files.map(name=>'/'+name)])).replace('BUILD_REV',version));
 console.log('Built '+files.length+' offline assets, JS '+Math.round(result.metafile.outputs['dist/app.js'].bytes/1024)+' KiB.');

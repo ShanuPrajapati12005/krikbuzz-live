@@ -3,6 +3,7 @@ import {Tabs} from '@base-ui/react/tabs';
 import {RunGraph} from './MatchPulse.jsx';
 import {ArrowRight,ArrowUp,ChevronDown,Clock3,RotateCcw,Bookmark,ChartNoAxesCombined,NotepadText,TableProperties,UsersRound} from 'lucide-react';
 
+import {matchViews} from '../server/pages.js';
 import {Flag} from './Flag.jsx';
 import {teamName} from '../server/fixtures.js';
 import {Analysis,Players} from './Analysis.jsx';
@@ -208,7 +209,6 @@ function Insights({s,recap,balls}) {
 }
 
 const sectionIcons={Commentary:NotepadText,Scorecard:TableProperties,Insights:ChartNoAxesCombined,Players:UsersRound};
-export const matchViews=['Commentary','Scorecard','Insights','Players'];
 
 export function Feed({data,open,view='Commentary',onView,lang,setLang,favourite}) {
   const {match:s,balls,recap}=data;
@@ -219,7 +219,7 @@ export function Feed({data,open,view='Commentary',onView,lang,setLang,favourite}
         <Tabs.List className="tabs" aria-label="Match views" activateOnFocus>
           {matchViews.map(name=>{
             const Icon=sectionIcons[name];
-            return <Tabs.Tab key={name} value={name}><Icon aria-hidden="true" size={17}/>{name}</Tabs.Tab>;
+            return <Tabs.Tab key={name} value={name} onClick={()=>{if(name===view)onView(name);}}><Icon aria-hidden="true" size={17}/>{name}</Tabs.Tab>;
           })}
         </Tabs.List>
         <button title="Catch up" aria-label="Catch up on recent deliveries" className="catch" onClick={()=>open('catch')}><RotateCcw size={16}/><span>Catch up</span></button>
