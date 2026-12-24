@@ -93,9 +93,18 @@ For `demo`, after broadcasting the live wicket, the server queues Web Push with 
 
 A single Node process has finite file descriptors, CPU, memory and outbound bandwidth. Full match snapshots per event increase fan-out cost. Slow sockets are dropped above a buffer threshold and recover using the log. A single SQLite writer and process-local rate limiter fit one host. Scaling beyond one machine needs a networked durable store, one simulator leader, a distributed rate limiter and WebSocket gateways. Compact ball deltas reduce bandwidth. With Redis Pub/Sub, each gateway must check sequence gaps against the durable log after a subscription interruption. A distributed version also needs a replay high-water mark and live-event buffer. The current build does not claim that capacity.
 
-## Deployment constraints
+## Deployment constraints & final live trade-offs
 
-Use one persistent web service with HTTPS, WebSocket upgrades and a mounted durable disk. Avoid an idle-sleeping host for the continuous demo. Review the trusted proxy count and disk growth, verify database recovery after restart and test /ws through the actual public domain. Public read routes stay accessible without sign-in.
+The live submission runs as a single Dockerized Node 24 service on Render (`https://krikbuzz-live-qb78.onrender.com`, `HOST=0.0.0.0`, `TRUST_PROXY=1`) with an external `cron-job.org` `GET /api/health` check every 5 minutes to prevent 15-minute idle spin-down. Overnight verification on 24 December 2026 confirmed continuous progression through `round 181` (`seq 22518`) with zero connected viewers (`watching=0`), plus live recovery of `ask` (`source: gemini`) and moderated `chat` (`201`/`422`) after the daily Gemini free-tier reset.
+
+### Key engineering trade-offs
+
+| Decision | Benefit | Trade-off / Known Limit |
+| --- | --- | --- |
+| **Single Node + SQLite WAL** | Atomic scoring, picks, settlement and replay cursors in one `BEGIN IMMEDIATE` transaction; zero external DB latency. | Single writer limits vertical scale; moving past one host requires Postgres/networked log + distributed rate limits. |
+| **Render Free + `cron-job.org`** | Zero hosting spend with HTTPS/WSS (`50` public WSS clients measured at `p95 217 ms`, `max 221 ms`) and continuous uptime between redeploys. | Render Free provides **no persistent disk** — container restarts or auto-redeploys reset `/data/krikbuzz.sqlite`. Production durability needs a mounted `/data` volume (Render Starter, Railway or Fly.io). |
+| **Closed-enum Gemini validation** | Prevents hallucinated statistics and keeps live ball delivery non-blocking via `scorecard` fallback. | Free-tier Gemini RPM/RPD limits can trigger `429` under continuous 2.7s ticks; `AI_WHILE_WATCHING=1` saves quota when idle, and chat moderation fails closed (`503`) if the provider is rate-limited. |
+| **Full match snapshot on ball frame** | Browser clients stay self-consistent with simple state reduction. | Increases per-fan outbound bandwidth; compact event deltas are the first optimization for high fan counts. |
 
 ## References
 
