@@ -330,6 +330,7 @@ Run `npm test` for scoring, auth and replay tests. Use a second terminal while t
 
 ```sh
 npm run test:live -- http://127.0.0.1:3000
+npm run verify:contract -- http://127.0.0.1:3000
 ```
 
 The development suite includes React rendering, innings-scoped answers, a delayed model, one replay across rounds and explicit checks against duplicate frames. The probe opens 50 standard WebSockets, checks a common five-ball window, reconnects one client after three missed deliveries and verifies the next live event. Test only your own running service. For the live test replace the local URL with the HTTPS origin. Compare synchronized clocks because timestamps come from the server. An IPC test does not establish live-link performance.
@@ -356,5 +357,6 @@ The development suite includes React rendering, innings-scoped answers, a delaye
 | Antigravity (Gemini Helium), 23 Dec | Baseline audit, standalone 50-client and restart persistence verification, Q&A intent fix for team boundary and team run questions across both fixtures | Reproduced `rivals` team boundary miss and fixed `server/intelligence.js` with regression tests in `test/grounding.test.js`. Verified 48/48 tests, Chrome UI suite and standalone localhost probe (`p95 26 ms`, `max 27 ms`). Live public deployment, Gemini provider run and physical-device checks still pending. |
 | Antigravity (Gemini Helium), 23 Dec | Live Gemini IPv4-first verification, local startup, and README architecture/workflow Mermaid diagrams | Diagnosed local IPv6 connect timeout (`UND_ERR_CONNECT_TIMEOUT`) and verified 5/5 HTTP 200 Gemini 3.5 Flash-Lite checks with `--dns-result-order=ipv4first`. Added system architecture, replay sequence, user/admin workflow, AI grounding diagrams and M1–M7/G1–G2/Bonus matrix to `README.md`. |
 | Antigravity (Gemini Helium), 23 Dec | Live Render deployment verification & README polish | Verified `https://krikbuzz-live-qb78.onrender.com` (public 50-client WSS probe `p95 217 ms` / `max 221 ms`, auto-advance, `403`/`409`/`422`/`429`, live Gemini Ask & 3-highlight recap, guest browser UI on both matches). Added Live Demo box, Tech Stack table and verified live evidence to `README.md`. |
+| Antigravity (Gemini Hydrogen), 25 Dec | Grounded `topBowler` Q&A + one-command contract verifier (`verify:contract`) | Added `topBowler` / `firstBowler` support in `server/intelligence.js` with tests in `test/grounding.test.js`, plus `scripts/verify-contract.js` checking all 11 required HTTP/WS contract routes. |
 
 More details in [ARCHITECTURE.md](ARCHITECTURE.md).

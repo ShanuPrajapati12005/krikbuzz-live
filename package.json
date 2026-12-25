@@ -16,6 +16,7 @@
     "test:redis": "node --env-file-if-exists=.env scripts/probe-redis.js",
     "test:ai": "node --env-file-if-exists=.env scripts/probe-ai.js",
     "test:live": "node scripts/probe.js",
+    "verify:contract": "node scripts/verify-contract.js",
     "test:ui": "node scripts/build.js && node test/browser.js"
   },
   "dependencies": {
