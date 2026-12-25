@@ -135,3 +135,20 @@ test('team boundary questions work for both fixtures without leaking unknown pla
   assert.equal((await ask2('How many boundaries did England hit?')).supported,false);
   assert.equal((await ask2('How many sixes did Joe Root hit?')).supported,false);
 });
+
+test('top bowler questions stay grounded across innings and handle zero or tied wickets',async t=>{
+  const db=openStore(':memory:');
+  t.after(()=>db.close());
+  db.deliver(4);
+  const ask=q=>makeAI().ask(q,db.state(),db.inningsBalls(db.state().round,db.state().innings));
+  assert.match((await ask('Who has the most wickets?')).answer,/No wicket has fallen/);
+  db.deliver('W');
+  assert.match((await ask('Best bowler?')).answer,/Finn Jones 1\/4 \(0\.2 ov\)/);
+  assert.equal((await ask('Best bowler for Australia?')).supported,false);
+  for(let i=0;i<9;i++)db.deliver('W');
+  db.deliver('W');
+  const chase=await ask('Who took the most wickets in the first innings?');
+  assert.match(chase.answer,/Top wicket-takers for AUS in the first innings — Max Reid 5\/0 \(0\.5 ov\), Finn Jones 5\/4 \(1\.0 ov\)/);
+  const liveChase=await ask('Who has the most wickets?');
+  assert.match(liveChase.answer,/Top wicket-taker for IND this innings — Neel Kumar 1\/0 \(0\.1 ov\)/);
+});

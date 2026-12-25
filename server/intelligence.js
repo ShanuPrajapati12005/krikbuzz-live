@@ -157,6 +157,9 @@ function localIntent(q,s) {
     if (/match|both innings|overall/.test(t)) return 'matchLeader';
     return previous?'firstLeader':'topScorer';
   }
+  if (/\b(best bowl\w*|top (wicket[- ]?tak\w*|bowl\w*)|leading (wicket[- ]?tak\w*|bowl\w*)|most wickets|sabse (zyada|jyada) wickets?)\b/.test(t)) {
+    return previous?'firstBowler':'topBowler';
+  }
   if (/required|rrr|target|need|chase|remaining|balls left|kitne (run|ball).*chahiye/.test(t)) return 'target';
   if (/^(what('s| is) (the )?|tell me (the )?|show (me )?(the )?|kya hai )?((live|match|current|team|abhi ka|india|ind|england|eng|south africa|sa|australia|aus|first innings|1st innings|second innings|2nd innings)('s)? )?(score(board|card)?|overs?|runs?)( kya hai| kitna hai| so far| right now| now)?[?.! ]*$|^how many (runs|overs)( so far)?[? ]*$|^how many runs (?:did|has) (?:india|ind|australia|aus|england|eng|south africa|sa|the team) scored?(?: so far)?[?.! ]*$|^(india|england|south africa|australia|abhi) ka score|^kitne (run|runs) (bane|hue)/.test(t)) return previous?'firstScore':'score';
   if (/partnership|jodi/.test(t)) return previous?'unknown':'partnership';
@@ -195,6 +198,14 @@ function getFacts(s,feed) {
     const top=players.filter(b=>b.runs===best);
     return 'Top scorer'+(top.length>1?'s':'')+' for '+label+' — '+top.map(stat).join(', ')+'.';
   };
+  const bestBowler=(bowlers,label)=>{
+    const takers=bowlers.filter(b=>b.wickets>0);
+    if(!takers.length) return 'No wicket has fallen '+label+'.';
+    const maxW=Math.max(...takers.map(b=>b.wickets));
+    const top=takers.filter(b=>b.wickets===maxW).sort((a,b)=>a.runs-b.runs);
+    const fig=b=>b.name+' '+b.wickets+'/'+b.runs+' ('+Math.floor(b.balls/6)+'.'+(b.balls%6)+' ov)';
+    return 'Top wicket-taker'+(top.length>1?'s':'')+' for '+label+' — '+top.map(fig).join(', ')+'.';
+  };
   const total=k=>played.reduce((v,b)=>v+b[k],0);
   const bowler=s.bowlers[Math.floor(Math.min(s.oversLimit*6-1,s.legalBalls)/6)%s.bowlers.length];
   const prev=s.overTotals.at(-1);
@@ -221,11 +232,13 @@ function getFacts(s,feed) {
     ...(swing?{swing:'Largest estimated swing this innings at '+swing.label+'. '+swing.commentary+' '+fixtures[s.id][delta>0?0:1]+' gained '+Math.abs(delta)+' percentage points in the simulation.'}:{}),
     wickets:s.team+' have lost '+s.wickets+' wickets.',
     topScorer:leader(played,s.team+' this innings'),
+    topBowler:bestBowler(s.bowlers,s.opponent+' this innings'),
     matchLeader:leader([...first,...played],'this match'),
     ...(s.first?{
       comparison:s.opponent+' finished on '+s.first.runs+'/'+s.first.wickets+' in '+s.first.overs+' overs. '+figures(s.team,s),
       firstScore:teamName[s.opponent]+' finished on '+s.first.runs+'/'+s.first.wickets+' in '+s.first.overs+' overs.',
       firstLeader:leader(first,s.opponent+' in the first innings'),
+      firstBowler:bestBowler(s.first.bowlers,s.team+' in the first innings'),
     }:{}),
     runRate:'Current run rate is '+s.runRate.toFixed(2)+' runs per over, from '+s.legalBalls+' legal balls.',
     batting:s.finished?'The innings has ended.':stat(s.batters[s.striker])+' is on strike. At the other end, '+stat(s.batters[s.other])+'.',
